@@ -3,15 +3,36 @@ name: Deploy internet server
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Deploy to Cloudflare
+        id: wr
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: net
           command: deploy
+
+      # Put the new server address into the game automatically and rebuild the APK
+      - name: Bake server address into the game
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_URL: ${{ steps.wr.outputs.deployment-url }}
+        run: |
+          HOST="${DEPLOY_URL#https://}"; HOST="${HOST%/}"
+          if [ -z "$HOST" ]; then echo "Could not read the server address from the deploy step"; exit 1; fi
+          echo "$HOST" > net-host.txt
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add net-host.txt
+          git commit -m "Set internet server address to $HOST" || true
+          git push || true
+          gh workflow run build-apk.yml

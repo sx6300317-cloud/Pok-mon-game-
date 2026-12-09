@@ -29,6 +29,15 @@ jobs:
           sed -i "s/build:1,pollMs/build:${{ github.run_number }},pollMs/" app/src/main/assets/index.html
           grep -c "build:${{ github.run_number }},pollMs" app/src/main/assets/index.html
 
+      # If the internet server was deployed, bake its address in so Online is one tap
+      - name: Set internet server address
+        run: |
+          if [ -s net-host.txt ]; then
+            H=$(tr -d ' \r\n' < net-host.txt)
+            sed -i "s|const NET_HOST='';|const NET_HOST='$H';|" app/src/main/assets/index.html
+            grep -c "const NET_HOST='$H';" app/src/main/assets/index.html
+          fi
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon -PvCode=${{ github.run_number }}
 

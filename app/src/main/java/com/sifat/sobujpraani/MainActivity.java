@@ -68,6 +68,19 @@ public class MainActivity extends Activity {
             return host.start(port);
         }
 
+        /** 1 = landscape (game), 0 = free rotation (menu) */
+        @android.webkit.JavascriptInterface
+        public void orient(final int mode) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setRequestedOrientation(mode == 1
+                            ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                }
+            });
+        }
+
         @android.webkit.JavascriptInterface
         public void send(int id, String text) {
             if (host != null) host.send(id, text);
