@@ -1484,6 +1484,8 @@ const heroes=new Map(),heroOf=o=>{const key=o.look?String(o.look):'g'+(+!!o.g);l
  if(!h){if(heroes.size>=40){heroes.forEach(freeHero);heroes.clear()}heroes.set(key,h=buildHero(lookFrom(o.look,o.g)))}return h};
 const sendLook=()=>wsend({t:'look',g:girl,look:lookArr(myLook)});
 const served=!!window.SP_SERVED;
+/* ইন্টারনেট সার্ভারের ঠিকানা। এখানে বসালে "মাল্টিপ্লেয়ার সার্ভার" বাটনে চাপলেই নিজে থেকে কানেক্ট হয়। যেমন: 'sobuj-net.আপনার-নাম.workers.dev' */
+const NET_HOST='';
 
 document.body.insertAdjacentHTML('beforeend',
 `<div id="menu"><div id="cvig"></div><div id="cfade"></div><div id="creator" class="creator">ডেভেলপার বাই সিফাত</div>
@@ -1510,7 +1512,7 @@ document.body.insertAdjacentHTML('beforeend',
 <button id="pvpbtn" hidden></button>
 <div class="card" id="invite" hidden role="alertdialog"><b></b><div><button class="mbtn go" id="iyes">গ্রহণ করুন</button><button class="mbtn" id="ino">না</button></div></div>`);
 
-const mview=v=>{$('creator').hidden=v==='mcust';if(v!=='mcust')CINE.dress(false);for(const id of['mintro','mhome','mform','mlobby','mcust'])$(id).hidden=id!==v};
+const mview=v=>{joinTok++;$('creator').hidden=v==='mcust';if(v!=='mcust')CINE.dress(false);for(const id of['mintro','mhome','mform','mlobby','mcust'])$(id).hidden=id!==v};
 const say=t=>{$('mmsg').textContent=t};
 for(const id of['mname','maddr']){const e=$(id);e.addEventListener('keydown',v=>v.stopPropagation());e.addEventListener('contextmenu',v=>v.stopPropagation())}
 $('mname').value=store('su-name');
@@ -1524,16 +1526,28 @@ function enterGame(){CINE.stop();MP.menu=false;$('menu').hidden=true;document.bo
 if(MP.menu)document.body.classList.add('inmenu');else $('menu').hidden=true;
 $('mplay').onclick=()=>{ac();sfx('pick');MP.mode=null;enterGame()};
 
+let joinTok=0;
 function openForm(mode){MP.mode=mode;ac();sfx('pick');mview('mform');say('');
  $('mtitle').textContent=mode==='lan'?'📶 জয়েন / হোস্ট':'🌐 মাল্টিপ্লেয়ার সার্ভার';
  $('mroles').hidden=mode!=='lan';$('maddrbox').hidden=mode==='lan';
- if(mode==='net'){$('maddrl').textContent='সার্ভারের ঠিকানা';$('maddr').placeholder='যেমন: amar-game.onrender.com';$('maddr').value=served?location.host:store('su-net');
-  if(!served&&!$('maddr').value)say('অনলাইনে server.js চালু করে সেই ঠিকানা এখানে লিখুন। নিয়ম "পড়ুন.txt" ফাইলে আছে।')}}
+ if(mode==='net'){$('maddrl').textContent='সার্ভারের ঠিকানা';$('maddr').placeholder='যেমন: amar-game.onrender.com';$('maddr').value=served?location.host:store('su-net')||NET_HOST;
+  if(!$('maddr').value)say('অনলাইনে server.js চালু করে সেই ঠিকানা এখানে লিখুন। নিয়ম "পড়ুন.txt" ফাইলে আছে।');
+  else setTimeout(()=>{if(MP.mode==='net'&&!$('mform').hidden&&$('mlobby').hidden)$('mgo').click()},60)}}
 $('mlan').onclick=()=>openForm('lan');$('mnet').onclick=()=>openForm('net');
-$('mhost').onclick=()=>{MP.role='host';$('maddrbox').hidden=true;connect(served?location.host:'localhost:8080')};
+$('mhost').onclick=()=>{MP.role='host';$('maddrbox').hidden=true;
+ if(APP){if(!AppHost.start())return say('এই ফোনে সার্ভার চালু করা যায়নি। আরেকটি অ্যাপ ৮০৮০ পোর্ট ব্যবহার করছে কিনা দেখুন।');return connect('localhost:8080')}
+ connect(served?location.host:'localhost:8080')};
 $('mjoin').onclick=()=>{MP.role='join';if(served)return connect(location.host);
+ if(APP)return autoJoin();
  $('maddrbox').hidden=false;$('maddrl').textContent='হোস্টের ঠিকানা (হোস্টের লবিতে লেখা থাকে)';$('maddr').placeholder='যেমন: 192.168.43.1';$('maddr').value=store('su-lan');say('')};
-$('mgo').onclick=()=>{const v=$('maddr').value.trim();if(!v)return say('আগে ঠিকানাটি লিখুন।');if(MP.mode==='net')MP.role=null;connect(v)};
+/* ফোনের অ্যাপে: একই হটস্পটের হোস্টকে নিজেই খুঁজে কানেক্ট, না পেলে আবার আবার খোঁজে */
+function autoJoin(){const tok=++joinTok;$('maddrbox').hidden=true;say('🔎 হোস্টকে খুঁজছি… (একই হটস্পটে থাকতে হবে)');
+ AppHost.find(list=>{if(tok!==joinTok||MP.role!=='join'||$('mform').hidden)return;
+  if(list.length)return connect(list[0]);
+  $('maddrbox').hidden=false;$('maddrl').textContent='হোস্টের ঠিকানা (না পেলে নিজে লিখুন)';$('maddr').placeholder='যেমন: 192.168.43.1';$('maddr').value=store('su-lan');
+  say('🔎 এখনও হোস্ট পাইনি। হোস্ট "হোস্ট" চেপেছে কিনা আর আপনি তার হটস্পটে আছেন কিনা দেখুন। খোঁজা চলছে…');
+  setTimeout(()=>{if(tok===joinTok&&MP.role==='join'&&!$('mform').hidden)autoJoin()},2500)})}
+$('mgo').onclick=()=>{joinTok++;const v=$('maddr').value.trim();if(!v)return say('আগে ঠিকানাটি লিখুন।');if(MP.mode==='net')MP.role=null;connect(v)};
 for(const b of document.querySelectorAll('[data-back]'))b.onclick=()=>{leave();mview('mhome')};
 
 /* ঠিকানা থেকে WebSocket URL */
@@ -1909,6 +1923,87 @@ function voiceTick(dt){const near=MP.playing&&!MP.menu&&!duel&&VC.st==='idle'&&$
  $('vcbtn').hidden=!near;if(near){const t='🎤 '+near.name;if($('vcbtn').title!==t)$('vcbtn').title=t}
  if(VC.st!=='idle'&&VC.st!=='call'&&(VC.t-=dt)<=0)voiceEnd(true,'উত্তর পাওয়া যায়নি');
  if(VC.st!=='idle'&&!MP.playing)voiceEnd(false)}
+/* সবুজ প্রাণী — মাল্টিপ্লেয়ারের মূল হিসাব (রুম, লবি, কাউন্টডাউন, চ্যাট, রিলে)।
+   এটা কোনো নেটওয়ার্কের ওপর নির্ভর করে না। Node সার্ভার, ফোনের ভেতরের হোস্ট আর Cloudflare — তিন জায়গাতেই একই কোড চলে। */
+function createHub(o){
+  o=o||{};
+  const MAX=o.max||30,COUNT=o.count||5,ips=o.ips||(()=>[]),port=o.port||0;
+  const rooms={lan:{list:new Map(),started:false,timer:null,chat:[]},net:{list:new Map(),started:true,timer:null,chat:[]}};
+  let nextId=1;
+  const all=(room,msg,except)=>{for(const c of room.list.values())if(c!==except)c.send(msg)};
+  const roster=room=>[...room.list.values()].map(c=>({id:c.id,name:c.name,g:c.g,look:c.look,ready:c.ready,playing:c.playing}));
+  const lobby=room=>all(room,{t:'lobby',players:roster(room),started:room.started});
+  function stopCount(room){if(room.timer){clearInterval(room.timer);room.timer=null;all(room,{t:'count',n:0})}}
+  function begin(c){c.playing=true;c.send({t:'start'});if(c.room.chat.length)c.send({t:'chatlog',list:c.room.chat})}
+  function checkStart(room){
+    if(room.started)return;
+    const l=[...room.list.values()],go=l.length>=2&&l.every(c=>c.ready);
+    if(!go)return stopCount(room);
+    if(room.timer)return;
+    let n=COUNT;all(room,{t:'count',n});
+    room.timer=setInterval(()=>{
+      if(--n>0)return all(room,{t:'count',n});
+      clearInterval(room.timer);room.timer=null;room.started=true;
+      for(const c of room.list.values())begin(c);
+      lobby(room);
+    },1000);
+  }
+  // সাজ: ছোট পূর্ণসংখ্যার তালিকা ছাড়া কিছু নেওয়া হয় না
+  const cleanLook=a=>Array.isArray(a)&&a.length<=24&&a.every(v=>Number.isInteger(v)&&v>=0&&v<64)?a:null;
+  function onMessage(c,m){
+    if(m.t==='join'&&!c.room){
+      const room=rooms[m.mode==='net'?'net':'lan'];
+      if(room.list.size>=MAX){c.send({t:'full'});return c.close()}
+      c.room=room;c.id=nextId++;c.g=!!m.g;c.look=cleanLook(m.look);c.ready=false;c.playing=false;
+      c.name=String(m.name||'').replace(/[\u0000-\u001f<>&"']/g,'').trim().slice(0,16)||'প্লেয়ার '+c.id;
+      stopCount(room);room.list.set(c.id,c);
+      c.send({t:'welcome',id:c.id,ips:ips(),port:port,now:Date.now()});
+      if(m.mode==='net')begin(c);
+      lobby(room);return;
+    }
+    const room=c.room;if(!room)return;
+    if(m.t==='chat'){
+      const now=Date.now();if(!c.playing||now-(c.lastChat||0)<600)return;c.lastChat=now;
+      const txt=String(m.m||'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,80);if(!txt)return;
+      room.chat.push({id:c.id,n:c.name,m:txt});if(room.chat.length>40)room.chat.shift();
+      all(room,{t:'chat',id:c.id,n:c.name,m:txt});
+    }else if(m.t==='look'){c.g=!!m.g;c.look=cleanLook(m.look);lobby(room)}
+    else if(m.t==='ready'){
+      c.ready=!!m.v;
+      if(room.started&&c.ready&&!c.playing)begin(c);else checkStart(room);
+      lobby(room);
+    }else if(m.t==='s'&&c.playing&&Array.isArray(m.s)&&m.s.length<=12){
+      all(room,{t:'s',id:c.id,s:m.s},c);
+    }else if(m.t==='to'&&c.playing){
+      const x=room.list.get(m.to);
+      if(x&&x!==c&&x.playing)x.send({t:'from',from:c.id,d:m.d});
+      else c.send({t:'from',from:m.to,d:{c:'gone'}});
+    }
+  }
+  function onLeave(c){
+    const room=c.room;if(!room||!room.list.delete(c.id))return;
+    all(room,{t:'left',id:c.id});
+    if(room===rooms.lan&&!room.list.size)room.started=false;
+    if(!room.list.size)room.chat=[];
+    stopCount(room);checkStart(room);lobby(room);
+  }
+  /* send(obj): বার্তা পাঠানোর কাজ; close(): সংযোগ বন্ধ। যেকোনো নেটওয়ার্ক এই দুটো দিলেই হয় */
+  return{open(send,close){return{id:0,room:null,send,close,lastChat:0}},msg:onMessage,end:onLeave,rooms};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createHub;
+/* ===================== ফোনের অ্যাপে: নিজেই হোস্ট, নিজেই হোস্ট খোঁজা ===================== */
+/* অ্যাপের জাভা অংশ (window.GtiHost) শুধু সংযোগ ধরে; রুম-লবির হিসাব এখানে hub.js-এ হয় */
+const APP=!!window.GtiHost;
+const AppHost={hub:null,conns:new Map(),scanCb:null,
+ start(){if(!APP)return false;
+  try{if(!this.hub)this.hub=createHub({count:5,max:30,port:8080,ips:()=>{try{return JSON.parse(GtiHost.ips())}catch(e){return[]}}});return GtiHost.start(8080)==='ok'}catch(e){return false}},
+ find(cb){this.scanCb=cb;try{GtiHost.scan(8080)}catch(e){this.scanCb=null;cb([])}}};
+window.__hostEv=(id,ev,text)=>{const H=AppHost;if(!H.hub)return;
+ if(ev==='open')H.conns.set(id,H.hub.open(o=>{try{GtiHost.send(id,JSON.stringify(o))}catch(e){}},()=>{try{GtiHost.close(id)}catch(e){}}));
+ else{const c=H.conns.get(id);if(!c)return;
+  if(ev==='msg'){try{const m=JSON.parse(text);if(m&&typeof m==='object')H.hub.msg(c,m)}catch(e){}}
+  else if(ev==='close'){H.conns.delete(id);H.hub.end(c)}}};
+window.__scanDone=l=>{const f=AppHost.scanCb;AppHost.scanCb=null;if(f)f(Array.isArray(l)?l:[])};
 /* ===================== ডেভেলপার মোড (অফলাইন-প্রথম) ===================== */
 /* সার্ভার তৈরির পর এখানে Worker-এর ঠিকানা বসান, যেমন: 'https://sobuj.আপনার-নাম.workers.dev' */
 const DEV_API='';

@@ -20,7 +20,11 @@ import android.webkit.WebViewClient;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -28,6 +32,68 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private PermissionRequest pendingMic;
+    private HostServer host;
+
+    private void js(final String code) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) web.evaluateJavascript(code, null);
+            }
+        });
+    }
+
+    /** গেম পেজ (JavaScript) এই নামে ফোনের ভেতরের সার্ভার চালায়: window.GtiHost */
+    private class Bridge {
+        @android.webkit.JavascriptInterface
+        public String start(int port) {
+            if (host == null) {
+                host = new HostServer(new HostServer.Listener() {
+                    @Override
+                    public void onOpen(int id) {
+                        js("window.__hostEv&&window.__hostEv(" + id + ",'open')");
+                    }
+
+                    @Override
+                    public void onMessage(int id, String text) {
+                        js("window.__hostEv&&window.__hostEv(" + id + ",'msg'," + JSONObject.quote(text) + ")");
+                    }
+
+                    @Override
+                    public void onClose(int id) {
+                        js("window.__hostEv&&window.__hostEv(" + id + ",'close')");
+                    }
+                });
+            }
+            return host.start(port);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void send(int id, String text) {
+            if (host != null) host.send(id, text);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void close(int id) {
+            if (host != null) host.close(id);
+        }
+
+        @android.webkit.JavascriptInterface
+        public String ips() {
+            return new JSONArray(HostServer.localIps()).toString();
+        }
+
+        @android.webkit.JavascriptInterface
+        public void scan(final int port) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    List<String> l = HostServer.findHosts(port);
+                    js("window.__scanDone&&window.__scanDone(" + new JSONArray(l).toString() + ")");
+                }
+            }).start();
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,6 +122,8 @@ public class MainActivity extends Activity {
                 .setDomain(HOST)
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
+
+        web.addJavascriptInterface(new Bridge(), "GtiHost");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -169,6 +237,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (host != null) host.stop();
         if (web != null) {
             web.destroy();
         }
