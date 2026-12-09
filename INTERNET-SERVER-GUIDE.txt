@@ -1,0 +1,20 @@
+ONLINE MODE (one tap, everyone in the same world) - one-time setup, free
+=====================================================================
+After this, the "Online" button joins the shared world automatically. Nobody types an address.
+
+1) Cloudflare token
+   dash.cloudflare.com -> profile -> My Profile -> API Tokens -> Create Token
+   -> "Edit Cloudflare Workers" template -> Continue -> Create Token -> copy it.
+
+2) Account ID
+   Cloudflare -> Workers & Pages overview -> copy "Account ID" on the right.
+
+3) Add both to GitHub
+   Repository -> Settings -> Secrets and variables -> Actions -> New repository secret
+     CLOUDFLARE_API_TOKEN   = the token
+     CLOUDFLARE_ACCOUNT_ID  = the Account ID
+
+4) Run it once
+   Repository -> Actions -> "Deploy internet server" -> Run workflow.
+   It deploys the server, writes its address into the game (net-host.txt) and starts a new APK build.
+   When the new APK appears under Releases, install it: Online is now one tap.
