@@ -1,0 +1,26 @@
+ইন্টারনেট মাল্টিপ্লেয়ার সার্ভার (Cloudflare, বিনামূল্যে, ফোন থেকেই)
+=========================================================
+এটা হয়ে গেলে গেমে "🌐 মাল্টিপ্লেয়ার সার্ভার" বাটনে একবার চাপলেই সবাই নিজে থেকে এক ম্যাপে ঢুকবে, কিছু লিখতে হবে না।
+(হটস্পটে খেলার জন্য এটা লাগে না, ওটা অ্যাপ নিজেই করে।)
+
+ধাপ ১: Cloudflare থেকে টোকেন নিন
+  dash.cloudflare.com → ডানে ওপরে প্রোফাইল → My Profile → API Tokens → Create Token
+  → "Edit Cloudflare Workers" টেমপ্লেট → Use template → Continue to summary → Create Token
+  → টোকেনটি কপি করুন (আর দেখা যাবে না)।
+
+ধাপ ২: Account ID নিন
+  Cloudflare → Workers & Pages-এর ওভারভিউ পাতায় ডানে "Account ID" লেখা আছে, কপি করুন।
+
+ধাপ ৩: GitHub-এ গোপন তথ্য বসান
+  GitHub রিপোজিটরি → Settings → Secrets and variables → Actions → New repository secret
+    নাম: CLOUDFLARE_API_TOKEN   মান: ধাপ ১-এর টোকেন
+    নাম: CLOUDFLARE_ACCOUNT_ID  মান: ধাপ ২-এর Account ID
+
+ধাপ ৪: চালু করুন
+  GitHub রিপোজিটরি → Actions → "Deploy internet server" → Run workflow।
+  সবুজ টিক এলে Cloudflare-এ আপনার সার্ভার তৈরি। ঠিকানা: https://sobuj-net.আপনার-নাম.workers.dev
+  (ঠিকানা Cloudflare → Workers & Pages → sobuj-net পাতায় আছে।)
+
+ধাপ ৫: গেমকে ঠিকানা জানান
+  ঠিকানাটা (https:// ছাড়া) আমাকে দিন, আমি গেমে বসিয়ে নতুন APK বানিয়ে দেব।
+  নিজে করতে চাইলে: মেনুর 🌐 বাটনে চেপে ঠিকানার ঘরে লিখুন; ফোনে মনে থাকবে।
