@@ -116,6 +116,10 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        // Keep the game's own colours: no forced/algorithmic dark mode, GPU layer for smooth drawing
+        if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+        else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
         // গেম https://appassets… ঠিকানা থেকে চলে, তাই মাইক্রোফোন ও সেভ ঠিকমতো কাজ করে
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
