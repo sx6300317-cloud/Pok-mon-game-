@@ -307,6 +307,16 @@ body:not(.inmenu) #devbar{left:50%;transform:translateX(-50%)}
 .dv{display:flex;align-items:center;gap:6px;background:#fff;border:2px solid #e3dab8;border-radius:12px;padding:6px 8px;margin-top:6px}.dv.bl{background:#ffe9e6;border-color:#f3b9b2}.dv span{flex:1;min-width:0;overflow-wrap:anywhere}.dv b{font-size:13px}.dv .mx{padding:6px 9px;font-size:12px}
 #devlock{position:fixed;inset:0;z-index:9999;background:#0b1826;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:#fff}
 #devlock div{max-width:420px}#devlock b{font-size:24px;display:block;margin-bottom:10px}#devlock p{font-size:17px;line-height:1.6;white-space:pre-line}#devlock a{display:inline-block;text-decoration:none;margin-top:12px}
+#map.big{zoom:1!important;translate:none!important;scale:none!important}
+#uibar{position:fixed;z-index:60;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;padding:8px 12px;border-radius:16px;background:#17324af2;color:#fff;font:600 13px system-ui,sans-serif;max-width:calc(100vw - 20px);box-sizing:border-box}
+#uibar[hidden]{display:none}#uibar b{font-size:14px}#uibar span{opacity:.9}
+#uibar button{min-width:44px;height:36px;border-radius:12px;border:2px solid #fff;background:#2f8f4e;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;margin-left:4px;padding:0 10px}
+#uibar #uir{background:#b5542f}
+body.uiedit #score,body.uiedit #gear,body.uiedit #invbar,body.uiedit #beastbtn,body.uiedit #throw,body.uiedit #jump,body.uiedit #map,body.uiedit #chatbtn,body.uiedit #vcbtn,body.uiedit #pvpbtn,body.uiedit #foodbtn,body.uiedit #online{outline:2px dashed #fff;outline-offset:3px;touch-action:none!important;z-index:55}
+body.uiedit #chatbtn[hidden],body.uiedit #vcbtn[hidden],body.uiedit #pvpbtn[hidden],body.uiedit #foodbtn[hidden],body.uiedit #beastbtn[hidden],body.uiedit #online[hidden]{display:block!important}
+body.uiedit #jump,body.uiedit #throw{display:block!important}
+body.uiedit #pvpbtn:empty::before{content:"Challenge"}body.uiedit #foodbtn:empty::before{content:"Food shop"}body.uiedit #online:empty::before{content:"Players online"}
+body.uiedit .uisel{outline:4px solid #ffc531!important}
 :root{color-scheme:only light}body.low *,body.typing *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.low *{box-shadow:none!important}#lowg{display:block}
 /* ===== খাবার ও পোশন ===== */
 .bread,.apple,.carrot,.spray{position:absolute;inset:14%}
@@ -350,7 +360,7 @@ body:not(.inmenu) #devbar{left:50%;transform:translateX(-50%)}
 <div class="card" id="load">দুনিয়া তৈরি হচ্ছে…</div>
 <div class="card" id="settings" hidden role="dialog" aria-label="সেটিংস"><div class="head"><b>⚙ সেটিংস</b><button id="sx">বন্ধ করুন</button></div>
 <div id="sinfo"><span id="n"></span><small id="clock"></small></div>
-<div id="sgrid"><button class="sb" id="save">সেভ</button><button class="sb" id="q"></button><button class="sb" id="lowg"></button><button class="sb" id="zoom"></button><button class="sb" id="snd"></button><button class="sb" id="who">চরিত্র বদলান (ছেলে / মেয়ে)</button><button class="sb" id="callv">টিম স্টর্ম ডাকুন</button></div>
+<div id="sgrid"><button class="sb" id="save">সেভ</button><button class="sb" id="q"></button><button class="sb" id="lowg"></button><button class="sb" id="zoom"></button><button class="sb" id="snd"></button><button class="sb" id="uied">🎛 Customize controls</button><button class="sb" id="who">চরিত্র বদলান (ছেলে / মেয়ে)</button><button class="sb" id="callv">টিম স্টর্ম ডাকুন</button></div>
 <button class="sb" id="tomenu">মেনুতে ফিরুন</button><button class="sb" id="newgame">নতুন করে শুরু</button></div>
 <div class="card" id="shop" hidden role="dialog" aria-label="প্রাণী কেন্দ্র"><div class="head"><b id="shtitle"></b><button id="shx">বন্ধ করুন</button></div>
 <div id="shinfo"></div>
@@ -1845,7 +1855,7 @@ Object.assign(CINE,{dressing:null,
  lens(p){if(this.dressing){const r=$('cpanel').getBoundingClientRect();if(this.wide())p[8]=r.width/innerWidth;else p[9]=-r.height/innerHeight}return p}});
 
 if(MP.menu){let skip=false;try{skip=sessionStorage.getItem('su-skip')==='1';sessionStorage.removeItem('su-skip')}catch(e){}
- if(skip&&$('mname').value){greet();mview('mhome')}else mview('mintro')}
+ if($('mname').value.trim()){greet();mview('mhome')}else mview('mintro')}
 /* ===================== মাল্টিপ্লেয়ার কথা-বলার বাক্স ===================== */
 const CHT={log:[],open:false,unread:0,bub:new Map(),last:0};
 document.body.insertAdjacentHTML('beforeend',`<button id="chatbtn" hidden aria-label="কথা বলুন">💬<i id="cbadge" hidden></i></button>
@@ -1928,6 +1938,34 @@ function voiceTick(dt){const near=MP.playing&&!MP.menu&&!duel&&VC.st==='idle'&&$
  $('vcbtn').hidden=!near;if(near){const t='🎤 '+near.name;if($('vcbtn').title!==t)$('vcbtn').title=t}
  if(VC.st!=='idle'&&VC.st!=='call'&&(VC.t-=dt)<=0)voiceEnd(true,'উত্তর পাওয়া যায়নি');
  if(VC.st!=='idle'&&!MP.playing)voiceEnd(false)}
+/* ===== adaptive HUD size + controls layout editor ===== */
+const UI_IDS=['score','gear','invbar','beastbtn','throw','jump','map','chatbtn','vcbtn','pvpbtn','foodbtn','online'];
+const UI={lay:{},sel:null,edit:false,z:1};
+try{UI.lay=JSON.parse(localStorage.getItem('su-ui')||'{}')||{}}catch(e){UI.lay={}}
+const uiSave=()=>{try{localStorage.setItem('su-ui',JSON.stringify(UI.lay))}catch(e){}};
+/* The HUD is designed for a ~1100x495 landscape phone screen; smaller screens scale it down so every phone looks the same */
+function uiZoom(){const w=innerWidth,h=innerHeight;if(w>h&&h<=520)return Math.min(1.3,Math.max(.6,Math.min(w/1100,h/495)));return 1}
+function uiApply(){UI.z=uiZoom();for(const id of UI_IDS){const e=$(id);if(!e)continue;const l=UI.lay[id]||{};
+  e.style.zoom=UI.z===1?'':UI.z;
+  e.style.translate=(l.x||l.y)?((l.x||0)*innerWidth/UI.z)+'px '+((l.y||0)*innerHeight/UI.z)+'px':'';
+  e.style.scale=l.s&&l.s!==1?l.s:''}}
+addEventListener('resize',uiApply);addEventListener('orientationchange',()=>setTimeout(uiApply,200));
+document.body.insertAdjacentHTML('beforeend',`<div id="uibar" hidden><b>Customize controls</b><span id="uihint">Drag a control to move it. Tap it, then use − / + to resize.</span><div><button id="uim">−</button><button id="uip">+</button><button id="uir">Reset</button><button id="uid">Done</button></div></div>`);
+const uiSel=id=>{UI.sel=id;for(const k of UI_IDS){const e=$(k);if(e)e.classList.toggle('uisel',k===id)}};
+const uiOf=t=>{for(const id of UI_IDS){const e=$(id);if(e&&e.contains(t))return id}return null};
+let uiDrag=null;
+function uiBlock(e){if(!UI.edit)return;if($('uibar').contains(e.target))return;e.stopImmediatePropagation();if(e.cancelable)e.preventDefault()}
+for(const t of['mousedown','mouseup','click','touchstart','touchmove','touchend','contextmenu','pointerup','pointercancel','keydown'])addEventListener(t,e=>{if(t==='keydown'&&UI.edit&&e.key==='Escape'){uiEdit(false);return}uiBlock(e)},true);
+addEventListener('pointerdown',e=>{if(!UI.edit||$('uibar').contains(e.target))return;uiBlock(e);const id=uiOf(e.target);if(!id){uiSel(null);return}uiSel(id);const l=UI.lay[id]||(UI.lay[id]={});uiDrag={id,x0:e.clientX,y0:e.clientY,lx:l.x||0,ly:l.y||0,pid:e.pointerId}},true);
+addEventListener('pointermove',e=>{if(!UI.edit)return;uiBlock(e);if(!uiDrag||e.pointerId!==uiDrag.pid)return;const d=uiDrag,l=UI.lay[d.id],el=$(d.id);l.x=d.lx+(e.clientX-d.x0)/innerWidth;l.y=d.ly+(e.clientY-d.y0)/innerHeight;uiApply();
+ const r=el.getBoundingClientRect();let fx=0,fy=0;if(r.left<0)fx=-r.left;else if(r.right>innerWidth)fx=innerWidth-r.right;if(r.top<0)fy=-r.top;else if(r.bottom>innerHeight)fy=innerHeight-r.bottom;if(fx||fy){l.x+=fx/innerWidth;l.y+=fy/innerHeight;uiApply()}},true);
+addEventListener('pointerup',e=>{if(uiDrag){uiDrag=null;uiSave()}},true);
+const uiSize=k=>{const id=UI.sel;if(!id)return;const l=UI.lay[id]||(UI.lay[id]={});l.s=Math.round(Math.min(2,Math.max(.5,(l.s||1)+k))*100)/100;uiApply();uiSave();$('uihint').textContent='Size '+Math.round(l.s*100)+'%'};
+$('uim').onclick=()=>uiSize(-.1);$('uip').onclick=()=>uiSize(.1);
+$('uir').onclick=()=>{UI.lay={};uiSave();uiApply();$('uihint').textContent='Everything is back to the default layout.'};
+function uiEdit(on){UI.edit=on;document.body.classList.toggle('uiedit',on);$('uibar').hidden=!on;if(on){$('settings').hidden=true;uiSel(null);$('uihint').textContent='Drag a control to move it. Tap it, then use − / + to resize.';uiApply()}else{uiSel(null);uiDrag=null;uiSave();try{cv.focus()}catch(e){}}}
+$('uid').onclick=()=>uiEdit(false);$('uied').onclick=()=>uiEdit(true);
+uiApply();
 /* সবুজ প্রাণী — মাল্টিপ্লেয়ারের মূল হিসাব (রুম, লবি, কাউন্টডাউন, চ্যাট, রিলে)।
    এটা কোনো নেটওয়ার্কের ওপর নির্ভর করে না। Node সার্ভার, ফোনের ভেতরের হোস্ট আর Cloudflare — তিন জায়গাতেই একই কোড চলে। */
 function createHub(o){
