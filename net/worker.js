@@ -67,6 +67,8 @@ function createHub(o){
   /* send(obj): বার্তা পাঠানোর কাজ; close(): সংযোগ বন্ধ। যেকোনো নেটওয়ার্ক এই দুটো দিলেই হয় */
   return{open(send,close){return{id:0,room:null,send,close,lastChat:0}},msg:onMessage,end:onLeave,rooms};
 }
+if(typeof module!=='undefined'&&module.exports)module.exports=createHub;
+
 
 /* ---------- Cloudflare Durable Object: সবাই এক জায়গায় জুড়ে ইন্টারনেটে খেলে ---------- */
 export class Hub {
@@ -98,9 +100,53 @@ export class Hub {
   }
 }
 
+
+/* ---------- Accounts: name + password, progress kept on the server so a reinstall can restore it ---------- */
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST,OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+const reply = (o) => new Response(JSON.stringify(o), { headers: { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function pwHash(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256));
+}
+export class Acct {
+  constructor(state) { this.s = state.storage; }
+  async fetch(request) {
+    let b = {};
+    try { b = await request.json(); } catch (e) {}
+    const name = String(b.name || '').replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 16).toLowerCase();
+    const pw = String(b.pw || '');
+    if (name.length < 2 || pw.length < 4 || pw.length > 64) return reply({ ok: false, err: 'bad' });
+    const key = 'a:' + name, rec = await this.s.get(key);
+    if (b.op === 'create') {
+      if (rec) return reply({ ok: false, err: 'taken' });
+      const salt = crypto.randomUUID();
+      await this.s.put(key, { salt, hash: await pwHash(pw, salt), data: null, t: Date.now() });
+      return reply({ ok: true });
+    }
+    if (!rec) return reply({ ok: false, err: 'noacct' });
+    const fk = 'f:' + name, f = (await this.s.get(fk)) || { n: 0, t: 0 };
+    if (f.n >= 8 && Date.now() - f.t < 600000) return reply({ ok: false, err: 'locked' });
+    if ((await pwHash(pw, rec.salt)) !== rec.hash) { await this.s.put(fk, { n: f.n + 1, t: Date.now() }); return reply({ ok: false, err: 'badpw' }); }
+    if (f.n) await this.s.delete(fk);
+    if (b.op === 'login') return reply({ ok: true, data: rec.data });
+    if (b.op === 'put') {
+      if (typeof b.data !== 'string' || b.data.length > 300000) return reply({ ok: false, err: 'big' });
+      rec.data = b.data; rec.t = Date.now(); await this.s.put(key, rec);
+      return reply({ ok: true });
+    }
+    return reply({ ok: false, err: 'bad' });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/acct') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      if (!env.ACCT) return reply({ ok: false, err: 'noserver' });
+      return env.ACCT.get(env.ACCT.idFromName('main')).fetch(request);
+    }
     if (url.pathname === '/ws') {
       if (!env.HUB) return new Response('HUB বাইন্ডিং নেই', { status: 500 });
       return env.HUB.get(env.HUB.idFromName('main')).fetch(request);
