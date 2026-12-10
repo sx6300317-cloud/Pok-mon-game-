@@ -73,9 +73,10 @@ if(typeof module!=='undefined'&&module.exports)module.exports=createHub;
 /* ---------- Cloudflare Durable Object: সবাই এক জায়গায় জুড়ে ইন্টারনেটে খেলে ---------- */
 export class Hub {
   constructor(state, env) {
-    this.hub = createHub({ count: 5, max: 30, port: 0, ips: () => [] });
+    this.hub = createHub({ count: 5, max: 25, port: 0, ips: () => [] });
   }
   async fetch(request) {
+    if (new URL(request.url).pathname === '/count') return new Response(String(this.hub.rooms.net.list.size));
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket লাগবে', { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -149,7 +150,15 @@ export default {
     }
     if (url.pathname === '/ws') {
       if (!env.HUB) return new Response('HUB বাইন্ডিং নেই', { status: 500 });
-      return env.HUB.get(env.HUB.idFromName('main')).fetch(request);
+      /* worlds of at most 25 players: join the first one that still has room */
+      let pick = 'w1';
+      for (let n = 1; n <= 60; n++) {
+        const stub = env.HUB.get(env.HUB.idFromName('w' + n));
+        let c = 0;
+        try { c = parseInt(await (await stub.fetch('https://hub/count')).text(), 10) || 0; } catch (e) {}
+        if (c < 25) { pick = 'w' + n; break; }
+      }
+      return env.HUB.get(env.HUB.idFromName(pick)).fetch(request);
     }
     return new Response(JSON.stringify({ ok: true, name: 'sobuj-net' }), {
       headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' },

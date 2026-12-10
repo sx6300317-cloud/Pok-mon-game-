@@ -358,8 +358,8 @@ body.uiedit .uisel{outline:4px solid #ffc531!important}
 #bdg .head button{font-family:inherit;border-radius:12px;padding:6px 12px;background:#2f8f4e;color:#fff;border:3px solid #fff;font-weight:700;cursor:pointer}
 #bdgl{display:grid;grid-template-columns:1fr;gap:6px}@media(min-width:520px){#bdgl{grid-template-columns:1fr 1fr}}
 .brow{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:14px;border:3px solid #17324a22;background:#fff}
-.brow i{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:20px;color:#fff;background:#b9c2ca;border:3px solid #fff;box-shadow:0 0 0 2px #17324a33}
-.brow.own i{background:var(--c);box-shadow:0 0 0 2px var(--c),0 3px 8px rgba(0,0,0,.25)}
+.brow i{flex:none;width:48px;height:48px;display:grid;place-items:center;font-style:normal;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.brow:not(.own) i{filter:grayscale(1) drop-shadow(0 1px 2px rgba(0,0,0,.2))}
 .brow b{display:block;font-size:14px}.brow small{display:block;font-size:12px;line-height:1.3;opacity:.8}
 #acct{position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;background:linear-gradient(#bfe9ff,#e8f7d8);overflow:auto;padding:12px;box-sizing:border-box}
 #acct[hidden]{display:none}
@@ -1229,7 +1229,7 @@ function aliveFoes(){return duel.foes.filter(f=>f.state==='free'&&f.hp>0)}
 function doMove(mi,fi){const D=duel;if(!D||!D.mine||D.phase!=='menu'&&D.phase!=='target')return;const mv=movesOf(D.mine.k)[mi],foes=aliveFoes();if(!foes.length)return;
  if(fi===undefined&&foes.length>1){D.mv=mi;D.phase='target';return}const tg=foes[fi===undefined?0:fi]||foes[0];D.phase='act';
  const me=D.mine,m=me.m;toast(KINDS[me.k].name+': '+mv[0]+'!');atk(me,tg,me.k,mv[2]>1,mv[1]);
- later(.85,()=>{if(!duel||tg.state==='gone')return;tg.hp=Math.max(0,tg.hp-(10+m.pow/6)*mv[2]/MAXHP[POWER[tg.k]]/(GYMA?1+GYMA.lvl*.18:1));tg.hurt=.4;burst(tg.x,beastY(tg)+.9,tg.z,0,12,3);
+ later(.85,()=>{if(!duel||tg.state==='gone')return;tg.hp=Math.max(0,tg.hp-(10+m.pow/6)*mv[2]*(1+GYMB.length*.03)/MAXHP[POWER[tg.k]]/(GYMA?1+GYMA.lvl*.18:1));tg.hurt=.4;burst(tg.x,beastY(tg)+.9,tg.z,0,12,3);
   if(tg.hp<=0){tg.state='gone';burst(tg.x,beastY(tg)+1,tg.z,0,30,4);cry(tg.k,.7);toast(KINDS[tg.k].name+' হেরে গেল!');const w=D.wait.findIndex(q=>q.own===tg.own);if(w>=0){const n=D.wait.splice(w,1)[0];n.state='free';D.foes.push(n);burst(n.x,height(n.x,n.z)+1,n.z,3,18,3)}}});
  later(1.6,()=>{if(!duel)return;if(!aliveFoes().length){duelEnd(true);return}let i=0;for(const f of aliveFoes()){const dl=i++*1.5;later(dl,()=>foeTurn(f));}
   later(i*1.5+1.1,()=>{if(!duel||duel.done)return;if(duel.mine)duel.phase='menu';else duel.phase=usable().length?'pick':'pick'})})}
@@ -1606,7 +1606,7 @@ let joinTok=0;
 function openForm(mode){MP.mode=mode;ac();sfx('pick');mview('mform');say('');
  $('mtitle').textContent=mode==='lan'?'📶 জয়েন / হোস্ট':'🌐 মাল্টিপ্লেয়ার সার্ভার';
  $('mroles').hidden=mode!=='lan';$('maddrbox').hidden=mode==='lan';
- if(mode==='net'){$('maddrl').textContent='সার্ভারের ঠিকানা';$('maddr').placeholder='যেমন: amar-game.onrender.com';$('maddr').value=served?location.host:store('su-net')||NET_HOST;
+ if(mode==='net'){$('maddrl').textContent='সার্ভারের ঠিকানা'+(NET_HOST?'':' — the online server is not set up yet (owner: run Deploy internet server on GitHub)');$('maddr').placeholder='যেমন: amar-game.onrender.com';$('maddr').value=served?location.host:store('su-net')||NET_HOST;
   if(!$('maddr').value)say('অনলাইনে server.js চালু করে সেই ঠিকানা এখানে লিখুন। নিয়ম "পড়ুন.txt" ফাইলে আছে।');
   else setTimeout(()=>{if(MP.mode==='net'&&!$('mform').hidden&&$('mlobby').hidden)$('mgo').click()},60)}}
 $('mlan').onclick=()=>openForm('lan');$('mnet').onclick=()=>openForm('net');
@@ -2063,13 +2063,27 @@ const GYMS=[];
   const gx=Math.floor(x/8),gz=Math.floor(z/8);for(let a=-3;a<4;a++)for(let b=-3;b<4;b++)for(const o of grid.get((gx+a)+','+(gz+b))||[])if(Math.hypot(o[0]-x,o[1]-z)<13+(o[2]||0)){if(o.tree){setScale(o.tree,0);o.tree=null}o[2]=0}
   const mk=(nm,foe,dx,hair)=>({name:nm,head:vHead(hair[0],hair[1]),body:vBody(d.col),foe,hx:x+dx,hz:z+2.5,x:x+dx,z:z+2.5,y:y+.35,a:Math.PI,go:0,w:0});
   GYMS.push({id,...d,colN:d.col,x,z,y,has:false,ppl:[mk(d.leader,d.foes[0],-1.5,d.hair),mk(d.assist,d.foes[1],1.5,[d.hair[0],d.hair[1]^0x303030])]})}}
-const gymMesh=col=>{const m=new Mesh(),W=0xf6f3ea;
- m.cyl(-.5,.35,8.2,8.7,0xcfc8b8,28).cyl(.35,.44,7.1,7.1,col,28).cyl(.44,.5,2.6,2.6,0xffffff,24).cyl(.5,.56,1.7,1.7,col,24);
- for(let i=0;i<6;i++){const a=i/6*TAU+.52,px=Math.cos(a)*6.9,pz=Math.sin(a)*6.9;m.cyl(.4,6.3,.45,.4,W,10,px,pz).cyl(.4,.8,.62,.62,0xcfc8b8,10,px,pz).cyl(6.3,6.75,.62,.62,col,10,px,pz)}
- m.cyl(6.7,7.3,7.9,7.9,0xe6e0d0,28).cyl(7.3,10.8,7.9,.5,col,28).ball([0,11.1,0],.55,0xffd95a,2).cyl(11,15,.1,.08,0x6a4a2a,6);
- for(let i=0;i<5;i++)m.ball([.9+i*.2,14.2-i*.05,0],[.95-i*.12,.5,.05],col,1);
+const gymMesh=(col,id)=>{const m=new Mesh(),W=0xf6f3ea,S=0xcfc8b8,D=0x6b6558,GOLD=0xffd95a;
+ /* layered arena floor */
+ m.cyl(-.7,.3,12.2,12.6,S,40).cyl(.3,.38,11.3,11.3,D,40).cyl(.38,.44,9.4,9.4,col,40).cyl(.44,.5,7.6,7.6,W,40).cyl(.5,.55,5.8,5.8,col,40).cyl(.55,.6,3.4,3.4,W,32).cyl(.6,.64,1.5,1.5,GOLD,24);
+ /* pillar ring + domed roof */
+ for(let i=0;i<8;i++){const a=i/8*TAU+.39,px=Math.cos(a)*6.9,pz=Math.sin(a)*6.9;m.cyl(.4,6.3,.5,.44,W,10,px,pz).cyl(.4,.85,.68,.68,S,10,px,pz).cyl(6.3,6.8,.66,.66,col,10,px,pz)}
+ m.cyl(6.75,7.35,7.9,7.9,0xe6e0d0,32).cyl(7.35,8.2,7.9,7.5,col,32).cyl(8.2,11.4,7.5,.5,col,32).ball([0,11.7,0],.6,GOLD,2).cyl(11.9,16,.1,.08,0x6a4a2a,6);
+ for(let i=0;i<5;i++)m.ball([.9+i*.2,15.2-i*.05,0],[.95-i*.12,.5,.05],col,1);
+ /* four corner towers with banners */
+ for(let k=0;k<4;k++){const a=k*TAU/4+TAU/8,px=Math.cos(a)*10.6,pz=Math.sin(a)*10.6;
+  m.cyl(.3,8,1.25,1.05,S,16,px,pz).cyl(8,8.7,1.55,1.55,W,16,px,pz).cyl(8.7,12,1.75,.05,col,16,px,pz).ball([px,12.2,pz],.3,GOLD,1);
+  m.ball([px*1.1,5.2,pz*1.1],[.14,1.9,.75],col,1).ball([px*1.1,3.6,pz*1.1],[.15,.4,.45],GOLD,1)}
+ /* each gym has its own decoration */
+ for(let k=0;k<4;k++){const a=k*TAU/4,px=Math.cos(a)*10.4,pz=Math.sin(a)*10.4;
+  if(id===0){m.ball([px,.9,pz],1.5,0x3fae3f,1).ball([px+.9,1.9,pz],.55,0xff8fb4,1).ball([px-.6,1.7,pz+.6],.5,0xffe45a,1)}
+  else if(id===1){m.cyl(.3,1.3,1.7,1.5,S,20,px,pz).cyl(1.3,1.55,1.4,1.4,0x3a9bff,20,px,pz).cyl(1.5,3.4,.18,.12,0x9fd4ff,8,px,pz).ball([px,3.6,pz],.5,0x9fd4ff,1)}
+  else if(id===2){m.cyl(.3,2.3,.9,.6,0x4a3a32,10,px,pz).cyl(2.3,2.6,1.2,1.2,0x2a2222,10,px,pz).ball([px,3.5,pz],[.7,1.3,.7],0xff7a1a,1).ball([px,4,pz],[.4,.9,.4],0xffd24a,1)}
+  else if(id===3){m.cyl(.3,1,.9,.9,0x4a4a55,8,px,pz).cyl(1,6.5,.22,.08,0xcfd2dc,6,px,pz).ball([px,6.7,pz],.42,0xffe14a,1).cyl(3.2,3.5,.8,.8,0xffe14a,8,px,pz)}
+  else if(id===4){m.cyl(.3,4.2,.9,.05,0xbff3ff,6,px,pz).cyl(.3,2.8,.6,.05,0x8fe0f8,6,px+1.1,pz+.4).cyl(.3,3.2,.55,.05,0xe3fbff,6,px-.9,pz-.7)}
+  else{m.cyl(.3,.9,1.1,1.1,S,12,px,pz).cyl(.9,3.8,.55,.45,GOLD,12,px,pz).ball([px,4.6,pz],.9,col,2).ball([px,5.8,pz],.28,GOLD,1)}}
  return m.vao()};
-function gymDraw(one,seen,eye){for(const g of GYMS){if(Math.hypot(g.x-eye[0],g.z-eye[2])>240)continue;if(!seen(g.x,g.y+6,g.z,14))continue;if(!g.mesh)g.mesh=gymMesh(g.colN);one(g.mesh,M(T(g.x,g.y,g.z)));if(GYMA===g)continue;
+function gymDraw(one,seen,eye){for(const g of GYMS){if(Math.hypot(g.x-eye[0],g.z-eye[2])>240)continue;if(!seen(g.x,g.y+6,g.z,18))continue;if(!g.mesh)g.mesh=gymMesh(g.colN,g.id);one(g.mesh,M(T(g.x,g.y,g.z)));if(GYMA===g)continue;
   for(const v of g.ppl){if(Math.hypot(P.x-v.x,P.z-v.z)<50)v.a=Math.atan2(P.x-v.x,P.z-v.z);const b=M(T(v.x,v.y,v.z),RY(v.a));one(v.body,b);one(v.head,M(b,T(0,1.27,.02),RY(Math.sin(time*.5)*.15)));for(const s of[-1,1]){one(hLeg,M(b,T(s*.18,.6,0)));one(vArm,M(b,T(s*.42,1.15,0),RZ(s*.3),RX(-s*.1+Math.sin(time*1.4+s)*.06)))}}}}
 const gymNearest=r=>{let b=null,bd=r;for(const g of GYMS){const d=Math.hypot(g.ppl[0].x-P.x,g.ppl[0].z-P.z);if(d<bd){bd=d;b=g}}return b};
 const fightNear=()=>beasts.some(c=>c.state==='free'&&!c.boss&&c.angry>0&&Math.hypot(c.x-P.x,c.z-P.z)<30);
@@ -2092,8 +2106,16 @@ setInterval(()=>{if(MP.menu)return;const g=!duel&&!battle&&!vb&&!inside&&!GYMA&&
 /* badges panel */
 const dirOf=(dx,dz)=>['N','NE','E','SE','S','SW','W','NW'][Math.round(((Math.atan2(dx,-dz)+TAU)%TAU)/(TAU/8))%8];
 document.body.insertAdjacentHTML('beforeend','<div class="card" id="bdg" hidden role="dialog" aria-label="Gym badges"><div class="head"><b id="bdgt"></b><button id="bdgx">Close</button></div><div id="bdgl"></div></div>');
-function bdgOpen(){$('bdgt').textContent='🏅 Gym badges: '+GYMB.length+' / '+GYMS.length;
- $('bdgl').innerHTML=GYMS.map(g=>{const own=GYMB.includes(g.id),d=Math.round(Math.hypot(g.x-P.x,g.z-P.z));return `<div class="brow${own?' own':''}"><i style="--c:${g.css}">${own?'★':'?'}</i><div><b>${g.badge}</b><small>${own?'Earned from '+g.leader+' ✓':'Defeat '+g.leader+' at the '+g.name+' · about '+d+' m '+dirOf(g.x-P.x,g.z-P.z)}</small></div></div>`}).join('');
+const BDG_GLYPH=[
+ '<path d="M14 42C12 22 28 10 44 10 44 30 34 44 14 42Z"/><path d="M16 40 34 22" stroke="#fff" stroke-width="2.4" fill="none"/>',
+ '<path d="M28 8C28 8 14 26 14 35a14 14 0 0 0 28 0C42 26 28 8 28 8Z"/><path d="M22 36a7 7 0 0 0 6 6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+ '<path d="M28 7C31 18 42 23 41 35 40 44 34 50 28 50 21 50 15 44 15 36 15 29 20 25 22 18 25 22 26 24 28 7Z"/><path d="M28 48c-4 0-7-3-7-7 0-4 4-6 7-12 3 6 7 8 7 12 0 4-3 7-7 7Z" fill="#fff" opacity=".55"/>',
+ '<path d="M32 6 15 31H26L22 52 42 24H30Z"/>',
+ '<g stroke-width="3.2" stroke-linecap="round" fill="none"><path d="M28 8v40M11 18l34 20M11 38l34-20"/><path d="M23 12l5 4 5-4M23 44l5-4 5 4"/></g>',
+ '<path d="M10 42V18l12 11 6-17 6 17 12-11v24Z"/><rect x="10" y="43" width="36" height="5" rx="2"/>'];
+const bdgIcon=(g,own)=>`<svg viewBox="0 0 56 56" width="46" height="46" aria-hidden="true"><path d="M28 2 52 10V30C52 44 40 52 28 56 16 52 4 44 4 30V10Z" fill="${own?g.css:'#b9c2ca'}" stroke="#fff" stroke-width="3"/><g fill="#fff" stroke="#fff" stroke-width="0" ${own?'':'opacity=".55"'}>${own?BDG_GLYPH[g.id]:'<text x="28" y="38" text-anchor="middle" font-size="26" font-weight="800" fill="#fff">?</text>'}</g></svg>`;
+function bdgOpen(){$('bdgt').textContent='🏅 Gym badges: '+GYMB.length+' / '+GYMS.length+(GYMB.length?' · +'+GYMB.length*3+'% damage':'');
+ $('bdgl').innerHTML=GYMS.map(g=>{const own=GYMB.includes(g.id),d=Math.round(Math.hypot(g.x-P.x,g.z-P.z));return `<div class="brow${own?' own':''}"><i style="--c:${g.css}">${bdgIcon(g,own)}</i><div><b>${g.badge}</b><small>${own?'Earned from '+g.leader+' ✓':'Defeat '+g.leader+' at the '+g.name+' · about '+d+' m '+dirOf(g.x-P.x,g.z-P.z)}</small></div></div>`}).join('');
  $('bdg').hidden=false;$('settings').hidden=true}
 $('bdgx').onclick=()=>{$('bdg').hidden=true};$('bdgbtn').onclick=bdgOpen;
 const bdgLbl=()=>{const b=$('bdgbtn');if(b)b.textContent='🏅 Gym badges ('+GYMB.length+'/'+GYMS.length+')'};setInterval(bdgLbl,1500);bdgLbl();
@@ -2120,8 +2142,8 @@ const ACC={list(){try{const a=JSON.parse(localStorage.getItem('su-accts'));retur
  key:n=>'su-save-'+n};
 async function acctApi(op,extra){const h=ACC.host();if(!h)throw new Error('nohost');
  const base=/^(localhost|127\.|10\.|192\.168\.)/.test(h)?'http://':'https://';
- const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),9000);
- try{const r=await fetch(base+h+'/acct',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op,...extra}),signal:ctl.signal});return await r.json()}finally{clearTimeout(tm)}}
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),9000),body=JSON.stringify({op,...extra});
+ try{const r=await fetch(base+h+'/acct',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:body.length<60000,signal:ctl.signal});return await r.json()}finally{clearTimeout(tm)}}
 const ACC_ERR={taken:'That name is already taken. Pick another name, or log in if it is yours.',badpw:'Wrong password.',noacct:'No account with that name on the server.',locked:'Too many wrong tries. Wait 10 minutes and try again.',bad:'Name needs 2+ letters and password 4+ characters.',noserver:'The internet server is not set up yet.',big:'Save is too large.'};
 document.body.insertAdjacentHTML('beforeend','<div id="acct" hidden><div class="ac"><img id="aclogo" alt="" hidden><h2>Sign in</h2><p class="acs" id="acstat"></p>'+
  '<input id="acn" maxlength="16" autocomplete="username" placeholder="Name" aria-label="Name"><input id="acp" type="password" maxlength="64" autocomplete="current-password" placeholder="Password (4+ characters)" aria-label="Password">'+
@@ -2162,12 +2184,19 @@ $('acstat').textContent=ACC.host()?'Your progress is saved to your account onlin
 if(!ACC.cur()){document.body.classList.add('needlogin');$('acct').hidden=false;acDraw();try{const lg=window.__LOGO;if(lg){$('aclogo').src=lg;$('aclogo').hidden=false}}catch(e){}}
 /* pushing the save to the account (debounced) */
 let acT=0,acLast='';
-function acctPush(json){const n=ACC.cur(),a=ACC.list().find(x=>x.n===n);if(!n||!a||!ACC.host())return;acLast=json;clearTimeout(acT);
+function acctPush(json,now){const n=ACC.cur(),a=ACC.list().find(x=>x.n===n);if(!n||!a||!ACC.host())return;acLast=json;clearTimeout(acT);
  acT=setTimeout(async()=>{try{let r=await acctApi('put',{name:n,pw:a.p,data:acLast});if(!r.ok&&r.err==='noacct'){await acctApi('create',{name:n,pw:a.p});r=await acctApi('put',{name:n,pw:a.p,data:acLast})}
-  if(!r.ok&&r.err==='badpw')toast('Online save: the server has this name with another password.')}catch(e){}},2500)}
+  if(!r.ok&&r.err==='badpw')toast('Online save: the server has this name with another password.')}catch(e){}},now?0:2500)}
 /* settings: who am I / switch account */
 $('acctbtn').textContent='👤 '+(ACC.cur()||'Account')+' · Switch';
 $('acctbtn').onclick=async()=>{try{await save()}catch(e){}try{localStorage.removeItem('su-acct')}catch(e){}location.reload()};
+/* automatic saving: no Save button needed. Saves every 12 s while playing and the moment the app is hidden or closed. */
+let lastAuto='';
+function autoSave(now){if(MP.menu||CINE.on||!ACC.cur()||SHOT)return;try{const json=JSON.stringify(snapshot());const sig=json.replace(/"t":\d+,?/,'');if(!now&&sig===lastAuto)return;lastAuto=sig;localStorage.setItem(KEY,json);acctPush(json,now)}catch(e){}}
+setInterval(()=>autoSave(false),12000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)autoSave(true)});
+addEventListener('pagehide',()=>autoSave(true));addEventListener('beforeunload',()=>autoSave(true));
+window.__quit=()=>autoSave(true);
 /* সবুজ প্রাণী — মাল্টিপ্লেয়ারের মূল হিসাব (রুম, লবি, কাউন্টডাউন, চ্যাট, রিলে)।
    এটা কোনো নেটওয়ার্কের ওপর নির্ভর করে না। Node সার্ভার, ফোনের ভেতরের হোস্ট আর Cloudflare — তিন জায়গাতেই একই কোড চলে। */
 function createHub(o){
