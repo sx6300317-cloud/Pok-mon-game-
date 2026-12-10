@@ -236,6 +236,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        try { web.evaluateJavascript("window.__quit&&window.__quit()", null); } catch (Exception e) { }
         web.onPause();
         super.onPause();
     }
