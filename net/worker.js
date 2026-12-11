@@ -115,6 +115,12 @@ export class Acct {
   async fetch(request) {
     let b = {};
     try { b = await request.json(); } catch (e) {}
+    if (b.op === 'top') {
+      const all = await this.s.list({ prefix: 'a:' }), rows = [];
+      for (const [, r] of all) if (r && typeof r.score === 'number' && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null });
+      rows.sort((x, y) => y.score - x.score);
+      return reply({ ok: true, top: rows.slice(0, 10) });
+    }
     const name = String(b.name || '').replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 16).toLowerCase();
     const pw = String(b.pw || '');
     if (name.length < 2 || pw.length < 4 || pw.length > 64) return reply({ ok: false, err: 'bad' });
@@ -133,6 +139,9 @@ export class Acct {
     if (b.op === 'login') return reply({ ok: true, data: rec.data });
     if (b.op === 'put') {
       if (typeof b.data !== 'string' || b.data.length > 300000) return reply({ ok: false, err: 'big' });
+      if (Number.isFinite(b.score)) rec.score = Math.max(0, Math.min(1000000, Math.round(b.score)));
+      if (Array.isArray(b.look)) rec.look = b.look.slice(0, 20).map((v) => v | 0);
+      rec.dn = String(b.dn || name).replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 16);
       rec.data = b.data; rec.t = Date.now(); await this.s.put(key, rec);
       return reply({ ok: true });
     }
