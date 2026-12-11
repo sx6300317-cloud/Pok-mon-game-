@@ -117,7 +117,7 @@ export class Acct {
     try { b = await request.json(); } catch (e) {}
     if (b.op === 'top') {
       const all = await this.s.list({ prefix: 'a:' }), rows = [];
-      for (const [, r] of all) if (r && typeof r.score === 'number' && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null });
+      for (const [, r] of all) if (r && typeof r.score === 'number' && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null, cr: r.cr || 0, bd: r.bd || 0 });
       rows.sort((x, y) => y.score - x.score);
       return reply({ ok: true, top: rows.slice(0, 10) });
     }
@@ -140,6 +140,8 @@ export class Acct {
     if (b.op === 'put') {
       if (typeof b.data !== 'string' || b.data.length > 300000) return reply({ ok: false, err: 'big' });
       if (Number.isFinite(b.score)) rec.score = Math.max(0, Math.min(1000000, Math.round(b.score)));
+      if (Number.isFinite(b.cr)) rec.cr = Math.max(0, Math.min(9999, b.cr | 0));
+      if (Number.isFinite(b.bd)) rec.bd = Math.max(0, Math.min(99, b.bd | 0));
       if (Array.isArray(b.look)) rec.look = b.look.slice(0, 20).map((v) => v | 0);
       rec.dn = String(b.dn || name).replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 16);
       rec.data = b.data; rec.t = Date.now(); await this.s.put(key, rec);
