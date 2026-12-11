@@ -139,6 +139,13 @@ export class Acct {
     if ((await pwHash(pw, rec.salt)) !== rec.hash) { await this.s.put(fk, { n: f.n + 1, t: Date.now() }); return reply({ ok: false, err: 'badpw' }); }
     if (f.n) await this.s.delete(fk);
     if (b.op === 'login') return reply({ ok: true, data: rec.data });
+    if (b.op === 'passwd') {
+      const np = String(b.npw || '');
+      if (np.length < 4 || np.length > 64) return reply({ ok: false, err: 'bad' });
+      const salt = crypto.randomUUID();
+      rec.salt = salt; rec.hash = await pwHash(np, salt); await this.s.put(key, rec);
+      return reply({ ok: true });
+    }
     if (b.op === 'put') {
       if (typeof b.data !== 'string' || b.data.length > 300000) return reply({ ok: false, err: 'big' });
       if (Number.isFinite(b.score)) rec.score = Math.max(0, Math.min(1000000, Math.round(b.score)));
