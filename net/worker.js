@@ -119,7 +119,9 @@ export class Acct {
       const all = await this.s.list({ prefix: 'a:' }), rows = [];
       for (const [, r] of all) if (r && typeof r.score === 'number' && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null, cr: r.cr || 0, bd: r.bd || 0 });
       rows.sort((x, y) => y.score - x.score);
-      return reply({ ok: true, top: rows.slice(0, 10) });
+      const who = String(b.name || '').trim().toLowerCase();
+      const idx = who ? rows.findIndex((r) => String(r.n).trim().toLowerCase() === who) : -1;
+      return reply({ ok: true, top: rows.slice(0, 10), rank: idx >= 0 ? idx + 1 : null, total: rows.length });
     }
     const name = String(b.name || '').replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 16).toLowerCase();
     const pw = String(b.pw || '');
