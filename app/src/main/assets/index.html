@@ -383,6 +383,10 @@ body.uiedit .uisel{outline:4px solid #ffc531!important}
 #sellbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--barH) + 72px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 32px);min-height:46px;padding:6px 18px;border-radius:30px;border:4px solid #fff;background:linear-gradient(#9be86a,#3fb52a);color:var(--ink);font-family:inherit;font-weight:700;font-size:15px;z-index:5;cursor:pointer;box-shadow:0 5px 0 #2a7a1a}
 #sellbtn[hidden]{display:none}body.duel #sellbtn{display:none!important}
 @media(max-width:620px){#sellbtn{left:calc(12px + env(safe-area-inset-left,0px));transform:none;max-width:calc(100vw - 130px);bottom:calc(var(--barH) + 186px + env(safe-area-inset-bottom,0px))}}
+
+#lbtag{left:50%;top:58px;transform:translateX(-50%)}#lbtag .lbb{min-width:0;width:min(250px,60vw)}
+@media(max-height:520px){#lbtag{top:50px}#lbtag .lbb{width:210px;padding:3px 7px 6px;border-width:4px}#lbtag h4{font-size:16px;margin-bottom:2px}#lbtag .lr{margin:2px 0;padding:1px 6px}#lbtag .lk{font-size:16px;width:38px}#lbtag .ln{font-size:12px}#lbtag .ln small{display:none}#lbtag .ls{font-size:11px}}
+.lbb .lsep{text-align:center;color:#ffe3b0;line-height:8px;font-weight:900;letter-spacing:4px}
 #acct{position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;background:linear-gradient(#bfe9ff,#e8f7d8);overflow:auto;padding:12px;box-sizing:border-box}
 #acct[hidden]{display:none}
 #acct .ac{background:#fff;border-radius:18px;box-shadow:0 8px 30px #0003;padding:18px 20px;width:min(380px,100%);box-sizing:border-box;text-align:center;font:15px system-ui,sans-serif;color:#1f3b2a;max-height:100%;overflow:auto}
@@ -2207,14 +2211,18 @@ const lbChip=a=>{const L=lookFrom(Array.isArray(a)?a:[]);return `<svg viewBox="0
 document.body.insertAdjacentHTML('beforeend','<div id="lbp" hidden><div class="lh"><b>🏆 Top Players</b><button id="lbx" aria-label="Close">✕</button></div><div id="lbl"></div><p id="lbn"></p></div>');
 let LBTOP=[],lbAt=0,lbOpen=false;
 const lbNear=()=>Math.hypot(P.x-PLZ.x,P.z-PLZ.bz)<24;
-function lbRows(){const me=ACC.cur()||'You',sc=myScore(),mc=myCr();let rows=LBTOP.filter(r=>String(r.n).toLowerCase()!==me.toLowerCase()).map(r=>({n:r.n,score:r.score,look:r.look,cr:r.cr,bd:r.bd,me:0}));
- rows.push({n:me,score:sc,look:lotArr(),cr:mc,bd:GYMB.length,me:1});rows.sort((a,b)=>b.score-a.score);return rows.slice(0,10)}
-function lbHTML(){return '<div class="lbb"><h4>Top Players</h4>'+lbRows().slice(0,7).map((r,i)=>`<div class="lr${r.me?' me':''}"><span class="lk">#${i+1}</span><span class="ln">${escL(r.n)}<small>${r.cr!=null?'🐾'+r.cr:''} ${r.bd?'🏅'+r.bd:''}</small></span><span class="ls">⚡${r.score}</span></div>`).join('')+'</div>'}
+let LBRANK=null;
+function lbRows(){const me=ACC.cur()||'You',sc=myScore(),mc=myCr();let rows=LBTOP.filter(r=>String(r.n).toLowerCase()!==me.toLowerCase()).map(r=>({n:r.n,score:r.score,cr:r.cr,bd:r.bd,me:0}));
+ rows.push({n:me,score:sc,cr:mc,bd:GYMB.length,me:1});rows.sort((a,b)=>b.score-a.score);
+ let pos=rows.findIndex(r=>r.me)+1;if(pos>10&&LBRANK)pos=LBRANK;else if(pos>=10&&LBRANK&&LBRANK>10)pos=LBRANK;
+ return{top:rows.slice(0,5),pos,me:rows.find(r=>r.me)}}
+function lbHTML(){const R=lbRows(),row=(r,i)=>`<div class="lr${r.me?' me':''}"><span class="lk">#${i}</span><span class="ln">${escL(r.n)}<small>${r.cr!=null?'🐾'+r.cr:''} ${r.bd?'🏅'+r.bd:''}</small></span><span class="ls">⚡${r.score}</span></div>`;
+ return '<div class="lbb"><h4>Top Players</h4>'+R.top.map((r,i)=>row(r,i+1)).join('')+'<div class="lsep">· · ·</div>'+row(R.me,R.pos)+'</div>'}
 function lbRender(){$('lbl').innerHTML=lbHTML();
  $('lbn').textContent=(ACC.host()?'⚡ = total creature power (creatures + level + badges). Updates every 30 s.':'Online rankings appear when the internet server is connected.')}
 const myCr=()=>{try{return Array.isArray(caught)?caught.length:Object.keys(caught||{}).length}catch(e){return 0}};
 function lotArr(){try{return lookArr(myLook)}catch(e){return[]}}
-async function lbFetch(){lbAt=Date.now();if(!ACC.host())return;try{const r=await acctApi('top',{});if(r&&r.ok&&Array.isArray(r.top))LBTOP=r.top}catch(e){}if(!$('lbp').hidden)lbRender()}
+async function lbFetch(){lbAt=Date.now();if(!ACC.host())return;try{const r=await acctApi('top',{name:ACC.cur()});if(r&&r.ok&&Array.isArray(r.top)){LBTOP=r.top;LBRANK=r.rank||null}}catch(e){}if(!$('lbp').hidden)lbRender()}
 setInterval(()=>{if(!MP.menu&&lbNear()&&Date.now()-lbAt>30000)lbFetch();const show=!MP.menu&&!inside&&lbOpen;if(show===$('lbp').hidden){$('lbp').hidden=!show;if(show)lbRender()}
  if(show){if(Date.now()-lbAt>30000)lbFetch();else if(Math.floor(Date.now()/1000)%5===0)lbRender()}},1000);
 $('lbx').onclick=()=>{lbOpen=false;$('lbp').hidden=true;lbSnooze=Date.now()+60000};
@@ -2222,17 +2230,8 @@ let lbSnooze=0;
 $('rankbtn').onclick=()=>{lbOpen=true;$('settings').hidden=true;lbFetch();lbRender();$('lbp').hidden=false};
 
 document.body.insertAdjacentHTML('beforeend','<div id="lbtag" hidden></div>');
-function lbTagUpdate(vp){const el=$('lbtag');if(MP.menu||inside||battle||duel||Math.hypot(P.x-PLZ.x,P.z-PLZ.bz)>34){if(!el.hidden)el.hidden=true;return}
- const q=[0,1,3].map(r=>vp[r]*PLZ.x+vp[4+r]*(PLZ.top+6.2)+vp[8+r]*PLZ.bz+vp[12+r]);if(q[2]<=0){el.hidden=true;return}
- const h=lbHTML();if(el._h!==h)el.innerHTML=el._h=h;el.hidden=false;
- el.style.transform='translate(-50%,-50%) scale('+clamp(24/q[2],.5,1.25).toFixed(2)+')';
- el.style.left=clamp((q[0]/q[2]*.5+.5)*innerWidth,60,innerWidth-60)+'px';el.style.top=clamp((.5-q[1]/q[2]*.5)*innerHeight,90,innerHeight-60)+'px'}
-
-/* ---------- selling wood and berries to any villager ---------- */
-document.body.insertAdjacentHTML('beforeend','<button id="sellbtn" hidden></button>');
-const sellWorth=()=>{let t=0,n=0;for(const s of slots)if(s&&PRICE[s.type]){t+=s.n*PRICE[s.type];n+=s.n}return[t,n]};
-$('sellbtn').onclick=()=>{const[t,n]=sellWorth();if(!n||!foodNpc)return;for(let i=0;i<slots.length;i++)if(slots[i]&&PRICE[slots[i].type])slots[i]=null;money+=t;foodNpc.talkT=8;foodNpc.a=Math.atan2(P.x-foodNpc.x,P.z-foodNpc.z);sfx('pick');drawInv();toast(foodNpc.name+': "Thank you! I bought '+n+' items." 💰 +৳'+t)};
-setInterval(()=>{const[t,n]=sellWorth(),b=$('sellbtn'),show=!!foodNpc&&n>0&&$('shop').hidden&&$('bag').hidden&&$('roster').hidden&&$('settings').hidden;b.hidden=!show;if(show){const tx='💰 Sell wood & berries ('+n+') for ৳'+t;if(b.textContent!==tx)b.textContent=tx}},250);
+function lbTagUpdate(){const el=$('lbtag');const show=!MP.menu&&!inside&&!battle&&!duel&&Math.hypot(P.x-PLZ.x,P.z-PLZ.bz)<30;
+ if(!show){if(!el.hidden)el.hidden=true;return}const h=lbHTML();if(el._h!==h)el.innerHTML=el._h=h;if(el.hidden)el.hidden=false}
 /* ---------- Accounts: login page, accounts on this device, cloud sync ---------- */
 const ACC={list(){try{const a=JSON.parse(localStorage.getItem('su-accts'));return Array.isArray(a)?a.filter(x=>x&&typeof x.n==='string'&&typeof x.p==='string'):[]}catch(e){return[]}},
  put(a){try{localStorage.setItem('su-accts',JSON.stringify(a))}catch(e){}},
