@@ -8,6 +8,7 @@ const ips=()=>{try{return Object.values(os.networkInterfaces()).flat().filter(i=
 
 const server=http.createServer((req,res)=>{
   const url=req.url.split('?')[0];
+  if(url.startsWith('/games/')){const f=path.basename(url);if(!/^[\w.\-]+\.(html?|json|jpe?g|png)$/.test(f))return res.writeHead(404).end();return fs.readFile(path.join(__dirname,'games',f),(e,d)=>{if(e)return res.writeHead(404).end('not found');res.writeHead(200,{'content-type':f.endsWith('.json')?'application/json':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.png')?'image/png':'image/jpeg','cache-control':'no-cache'});res.end(d)})}
   if(url==='/nr-ping'){res.writeHead(200,{'content-type':'text/plain'});return res.end('nitro-rush')}
   if(url==='/nitro'||url==='/nitro-rush.html'){return fs.readFile(path.join(__dirname,'nitro-rush.html'),(e,d)=>{if(e){res.writeHead(404);return res.end('nitro-rush.html missing')}res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(d)})}
   if(url!=='/'&&url!=='/index.html'&&url!=='/sobuj-praani.html'){res.writeHead(404);return res.end('not found')}
