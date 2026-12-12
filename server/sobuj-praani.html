@@ -428,6 +428,8 @@ body.needlogin #hub{visibility:hidden}
 @media(max-width:520px){#hubg{gap:10px}.gc b{font-size:14px}}
 #toast{z-index:9600!important}
 body.inmenu>#hub,body.inmenu>#gframe,body.inmenu>#hubhome,body.inmenu>#toast{visibility:visible!important}
+
+.gc .th img{width:100%;height:100%;object-fit:cover;display:block}
 :root{color-scheme:only light}body.low *,body.typing *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.low *{box-shadow:none!important}#lowg{display:block}#trsh{position:fixed;top:78px;left:10px;font-size:13px;background:rgba(40,28,6,.82);color:#ffe9a0;border:2px solid #ffd21f;border-radius:12px;padding:6px 14px;font:700 14px sans-serif;z-index:30;pointer-events:none;white-space:nowrap}#chestbtn{position:fixed;left:50%;bottom:34%;transform:translateX(-50%);z-index:40;background:linear-gradient(#ffd21f,#e08a00);color:#3a2300;border:3px solid #fff;border-radius:16px;padding:12px 22px;font:800 18px sans-serif;box-shadow:0 4px 14px #0008}.o4{--o:#e66bff;--o2:#6a0fa0}
 
 .bread,.apple,.carrot,.spray{position:absolute;inset:14%}
@@ -2750,7 +2752,7 @@ document.body.insertAdjacentHTML('beforeend','<div id="hub" hidden><div class="h
 const hubEsc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function hubDraw(){const g=$('hubg');g.innerHTML='';const list=GAMES.slice();let n=list.length;while(n%2||n<4){list.push({soon:1,title:'Your game here',sub:'Coming soon',icon:'➕'});n++}
  list.forEach(x=>{const b=document.createElement('button');b.className='gc'+(x.soon?' soon':'');
-  const th=x.self&&window.__LOGO?'<img alt="" src="'+window.__LOGO+'">':hubEsc(x.icon||'🎮');
+  const th=x.self&&window.__LOGO?'<img alt="" src="'+window.__LOGO+'">':x.cover?'<img alt="" src="games/'+x.cover+'">':hubEsc(x.icon||'🎮');
   b.innerHTML='<div class="th" style="background:'+(x.color||'linear-gradient(135deg,#334155,#1e293b)')+'">'+th+'</div><div class="tx"><b>'+hubEsc(x.title)+'</b><small>'+hubEsc(x.sub||'')+'</small><span class="pl">'+(x.soon?'Soon':'▶ Play')+'</span></div>';
   if(!x.soon)b.onclick=()=>hubPlay(x);g.appendChild(b)})}
 function hubShow(){$('hubu').textContent='👤 '+(ACC.cur()||'');$('hub').hidden=false;$('hubhome').hidden=true;hubDraw()}
@@ -2762,7 +2764,7 @@ $('hubdev').onclick=()=>$('creator').click();
 $('hubhome').onclick=()=>hubShow();
 function hubHomeUpd(){$('hubhome').hidden=!($('hub').hidden&&document.body.classList.contains('inmenu'))}
 setInterval(hubHomeUpd,400);
-fetch('games/games.json').then(r=>r.ok?r.json():[]).then(a=>{if(Array.isArray(a))for(const x of a)if(x&&typeof x.file==='string'&&/^[\w.\-]+\.html?$/.test(x.file)&&typeof x.title==='string')GAMES.push({id:x.id||x.file,title:x.title.slice(0,40),sub:String(x.sub||'').slice(0,90),icon:x.icon||'🎮',file:x.file,color:x.color});if(!$('hub').hidden)hubDraw()}).catch(()=>{});
+fetch('games/games.json').then(r=>r.ok?r.json():[]).then(a=>{if(Array.isArray(a))for(const x of a)if(x&&typeof x.file==='string'&&/^[\w.\-]+\.html?$/.test(x.file)&&typeof x.title==='string')GAMES.push({id:x.id||x.file,title:x.title.slice(0,40),sub:String(x.sub||'').slice(0,90),icon:x.icon||'🎮',file:x.file,color:x.color,cover:(typeof x.cover==='string'&&/^[\w.\-]+\.(jpe?g|png|webp)$/.test(x.cover))?x.cover:''});if(!$('hub').hidden)hubDraw()}).catch(()=>{});
 let noHub=false;try{noHub=!!localStorage.getItem('su-nohub')}catch(e){}
 if(!document.body.classList.contains('needlogin')&&!noHub)hubShow();
 
