@@ -273,6 +273,8 @@ h2{text-shadow:0 3px 0 #6d102e,0 6px 12px #000a}
 .setCard output{float:right;color:#ffd166}
 .setCard input[type=range]{width:100%;accent-color:#ffb02e;height:28px;padding:0;background:none;border:0}
 @media (orientation:landscape) and (max-height:480px){.setCard{width:min(60vw,460px);padding:12px;gap:6px}}
+.pads.steer{background:none!important;border:0!important;box-shadow:none!important}
+html.framed #ctlBar{padding-left:190px}
 </style>
 </head>
 <body>
@@ -615,7 +617,7 @@ precision highp float;
 precision mediump float;
 #endif
 `;
-const CAR_FS=PREC+`uniform vec3 uCam,uPaint;uniform float uAlpha,uNeon;varying vec3 wp,wn,col;varying vec2 mt;
+const CAR_FS=PREC+`uniform vec3 uCam,uPaint;uniform float uAlpha,uNeon;uniform float uNight;varying vec3 wp,wn,col;varying vec2 mt;
 void main(){
  vec3 base=col.x<0.?uPaint*uPaint*.75+uPaint*.25:col;
  vec3 N=normalize(wn),V=normalize(uCam-wp);if(dot(N,V)<0.)N=-N;
@@ -635,10 +637,10 @@ void main(){
  o+=vec3(1.)*pow(max(dot(Nl,normalize(L+V)),0.),90.)*mt.x*.7;
  o=mix(o,base*1.35,mt.y);
  float a=uAlpha<1.?uAlpha*clamp(1.+wp.y/1.5,0.,1.):1.;
- gl_FragColor=vec4(o,a);
+ gl_FragColor=vec4(o*mix(1.,.5,uNight),a);
 }`;
 const BG_VS=`attribute vec2 q;void main(){gl_Position=vec4(q,0.,1.);}`;
-const BG_FS=PREC+`uniform vec3 uCam,uR,uU,uF;uniform vec2 uC;uniform float uFoc,uA,uT,uCar,uL;
+const BG_FS=PREC+`uniform vec3 uCam,uR,uU,uF;uniform vec2 uC;uniform float uFoc,uA,uT,uCar,uL;uniform float uNight;
 float h(float n){return fract(sin(n*91.17)*4375.85);}
 float line(float v,float w){return 1.-smoothstep(0.,w,abs(fract(v+.5)-.5));}
 void main(){
@@ -676,7 +678,7 @@ void main(){
   }
   o+=step(.9975,h(floor(az*190.)+floor(d.y*220.)*331.))*smoothstep(.15,.3,d.y)*.6;
  }
- gl_FragColor=vec4(o*uL,1.);
+ gl_FragColor=vec4(o*uL*mix(1.,.28,uNight),1.);
 }`;
 
 /* one renderer per canvas; returns null if the phone has no 3D support */
@@ -697,7 +699,7 @@ function makeRenderer(cv){
   gl.useProgram(car);gl.bindBuffer(gl.ARRAY_BUFFER,m.buf);
   attrs([["p",3,0],["n",3,12],["c",3,24],["m",2,36]].map(([k,s,off])=>[gl.getAttribLocation(car,k),s,44,off]));
   gl.uniformMatrix4fv(U(car,"uP"),false,proj);gl.uniformMatrix4fv(U(car,"uV"),false,view);gl.uniformMatrix4fv(U(car,"uM"),false,model);
-  gl.uniform3fv(U(car,"uCam"),cam);gl.uniform3fv(U(car,"uPaint"),rgb(COLORS[color]));gl.uniform1f(U(car,"uAlpha"),alpha);gl.uniform1f(U(car,"uNeon"),neon);
+  gl.uniform3fv(U(car,"uCam"),cam);gl.uniform3fv(U(car,"uPaint"),rgb(COLORS[color]));gl.uniform1f(U(car,"uAlpha"),alpha);gl.uniform1f(U(car,"uNeon"),neon);gl.uniform1f(U(car,"uNight"),NIGHT);
   gl.drawArrays(gl.TRIANGLES,0,m.n);
  }
  const render=function(o){
@@ -712,7 +714,7 @@ function makeRenderer(cv){
    const q=gl.getAttribLocation(bg,"q");attrs([[q,2,0,0]]);
    gl.uniform3fv(U(bg,"uCam"),cam);gl.uniform3fv(U(bg,"uR"),R);gl.uniform3fv(U(bg,"uU"),Up);gl.uniform3fv(U(bg,"uF"),F);
    gl.uniform2f(U(bg,"uC"),o.cx,o.cy);
-   for(const [k,v] of [["uFoc",o.focal],["uA",o.angle],["uT",o.time],["uCar",o.showCar?1:0],["uL",o.light]])gl.uniform1f(U(bg,k),v);
+   gl.uniform1f(U(bg,"uNight"),NIGHT);for(const [k,v] of [["uFoc",o.focal],["uA",o.angle],["uT",o.time],["uCar",o.showCar?1:0],["uL",o.light]])gl.uniform1f(U(bg,k),v);
    gl.drawArrays(gl.TRIANGLES,0,3);
   }
   if(!o.showCar)return;
@@ -1247,8 +1249,8 @@ function readGLB(index){
 
 const MAP_VS=`attribute vec3 p;attribute vec2 u;attribute vec4 c;uniform mat4 uVP;uniform vec2 uScroll;varying vec2 uv;varying vec4 vc;
 void main(){uv=u+uScroll;vc=c;gl_Position=uVP*vec4(p,1.);}`;
-const MAP_FS=PREC+`uniform sampler2D uT;uniform float uMin,uMax;varying vec2 uv;varying vec4 vc;
-void main(){vec4 t=texture2D(uT,uv);float a=t.a*vc.a;if(a<uMin||a>uMax)discard;gl_FragColor=vec4(t.rgb*pow(max(vc.rgb,vec3(.00001)),vec3(.4545)),a);}`;
+const MAP_FS=PREC+`uniform sampler2D uT;uniform float uMin,uMax;uniform float uNight;varying vec2 uv;varying vec4 vc;
+void main(){vec4 t=texture2D(uT,uv);float a=t.a*vc.a;if(a<uMin||a>uMax)discard;gl_FragColor=vec4(t.rgb*mix(vec3(1.),vec3(.3,.36,.62),uNight)*pow(max(vc.rgb,vec3(.00001)),vec3(.4545)),a);}`;
 const PAD_VS=`attribute vec3 p;attribute vec2 q;uniform mat4 uVP;varying vec2 v;void main(){v=q;gl_Position=uVP*vec4(p,1.);}`;
 const PAD_FS=PREC+`uniform float uT;varying vec2 v;
 void main(){
@@ -1294,7 +1296,7 @@ async function uploadMap(r,index){
  const loc=n=>gl.getUniformLocation(prog,n),A=["p","u","c"].map(n=>gl.getAttribLocation(prog,n));
  return {
   draw(vp,time){
-   gl.useProgram(prog);gl.uniformMatrix4fv(loc("uVP"),false,vp);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc("uT"),0);
+   gl.useProgram(prog);gl.uniformMatrix4fv(loc("uVP"),false,vp);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc("uT"),0);gl.uniform1f(loc("uNight"),NIGHT);
    const paint=(g,min,max)=>{
     gl.bindBuffer(gl.ARRAY_BUFFER,g.buf);r.attrs([[A[0],3,36,0],[A[1],2,36,12],[A[2],4,36,20]]);gl.bindTexture(gl.TEXTURE_2D,g.tex);
     g.two?gl.disable(gl.CULL_FACE):gl.enable(gl.CULL_FACE);
@@ -1392,7 +1394,7 @@ function makeTrack(data){
 let G=null,engineSound=null;
 const keys={left:false,right:false,gas:false,brake:false,nitro:false};
 const SCALE=1.3,LEVEL={Easy:.8,Medium:.9,Hard:.99};
-const topSpeed=i=>38+CARS[i].speed*.35,pickup=i=>14+CARS[i].accel*.22,grip=i=>1.35+CARS[i].handle*.011;
+const topSpeed=i=>30+CARS[i].speed*.27,pickup=i=>12+CARS[i].accel*.19,grip=i=>1.35+CARS[i].handle*.011;
 const raceClock=t=>Math.floor(t/60)+":"+(t%60).toFixed(2).padStart(5,"0");
 
 function startRace(grid,map,laps,from,level){
@@ -1412,7 +1414,7 @@ show("race");tagBox.textContent="";tagEls.clear();
  const renderer=draw3d;
  (renderer.maps[map]=renderer.maps[map]||uploadMap(renderer,map)).then(gpu=>{
   if(G!==game)return;
-  G.world=readGLB(map);G.gpu=gpu;G.ready=true;G.start=performance.now()+3600;
+  G.world=readGLB(map);G.gpu=gpu;G.ready=true;G.start=performance.now()+3600;G.night=(((+map)||0)+((+laps)||0))%3===1;if(G.night)setTimeout(()=>toast("🌙 Night race"),600);
   G.cars.forEach(c=>c.y=G.world.ground(c.x,c.z,c.y));
   G.boxes=track.boxes.map(b=>{const o=track.at(b.s),x=o.x-Math.sin(o.h)*b.lat,z=o.z+Math.cos(o.h)*b.lat;return {x,z,y:G.world.ground(x,z,o.y)+1.1,cd:new Map()}});$("warn").textContent="";drawMiniBase();startEngine();
  }).catch(e=>{console.error(e);delete renderer.maps[map];if(G===game)$("warn").textContent="The map could not be loaded."});
@@ -1653,7 +1655,7 @@ function raceFrame(now){
  if(!G.paused){for(let left=dt;left>1e-4;left-=1/60)raceStep(Math.min(left,1/60),now);netSend(now)}
  const gl=draw3d.gl,m=G.me||G.cars[0],asp=W/H;
  if(G.camH===null){G.camH=m.h;G.camY=m.y}
- G.camH+=G.track.turn(G.camH,m.h)*Math.min(1,dt*5);G.camY+=(m.y-G.camY)*Math.min(1,dt*8);
+ G.camH+=G.track.turn(G.camH,m.h)*Math.min(1,dt*3);G.camY+=(m.y-G.camY)*Math.min(1,dt*3.5);
  const back=asp<1?15:13,behind=G.track.at(m.s-back).y;
  const want=[m.x-Math.cos(G.camH)*back,Math.max(G.camY+5.6,behind+3.5),m.z-Math.sin(G.camH)*back],pivot=[m.x,G.camY+2.6,m.z];
  /* never let the camera sit inside a wall, rock or hill: pull it in towards the car until the view is clear */
@@ -1661,9 +1663,10 @@ function raceFrame(now){
  if(G.world.ray){reach=Math.min(1,G.world.ray(pivot[0],pivot[1],pivot[2],want[0],want[1],want[2]));if(reach<1)reach=Math.max(.2,reach-.08)}
  G.camReach=G.camReach===undefined?reach:(reach<G.camReach?reach:G.camReach+(reach-G.camReach)*Math.min(1,dt*3));
  const eye=[pivot[0]+(want[0]-pivot[0])*G.camReach,pivot[1]+(want[1]-pivot[1])*G.camReach,pivot[2]+(want[2]-pivot[2])*G.camReach];
- const view=lookAt(eye,[m.x+Math.cos(G.camH)*9,G.camY+2,m.z+Math.sin(G.camH)*9]);
+ G.eyeS=G.eyeS?G.eyeS.map((v,i)=>v+(eye[i]-v)*Math.min(1,dt*4)):eye.slice();
+ const view=lookAt(G.eyeS,[m.x+Math.cos(G.camH)*9,G.camY+2,m.z+Math.sin(G.camH)*9]);
  const fov=Math.min(1.5,Math.max(1.05,2*Math.atan(.52/asp)))+.08*(m.bk||0),proj=perspective(fov,asp,2.4,2600),vp=matMul(proj,view);
- gl.viewport(0,0,W,H);gl.clearColor(.45,.75,.8,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.viewport(0,0,W,H);gl.clearColor(NIGHT?.03:.45,NIGHT?.05:.75,NIGHT?.12:.8,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  G.gpu.draw(vp,now/1000);
  for(const c of G.cars){if(gfxMode==="low"&&!c.mine)continue;const road=G.track.at(c.s);G.gpu.shadow(vp,carMatrix({...c,y:road.air?G.world.ground(c.x,c.z,c.y-4):c.y},SCALE,.12))}
  gl.enable(gl.DEPTH_TEST);
@@ -1799,6 +1802,7 @@ function bindRace(){
 
 /* ====== LIVE 3D SHOWROOM ====== */
 const cv=$("bg");
+let NIGHT=0;
 let draw3d=makeRenderer(cv),angle=-.65,spin=0,dragX=null,last=0,clock=0;
 const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
 cv.addEventListener("webglcontextlost",e=>{e.preventDefault();draw3d=null});
@@ -1825,6 +1829,7 @@ function flyOver(W,H){
 }
 function frame(now){
  requestAnimationFrame(frame);
+ NIGHT=(G&&G.night)?1:0;
  if(G){raceFrame(now);return}
  const stage=$(current).querySelector(".stage");
  if(!draw3d||(!stage&&now-last<32))return;
@@ -1859,6 +1864,7 @@ function gfxTune(now){
 const CTL_KEY="nr_pos";
 let ctlPos={};
 try{const q=JSON.parse(store.get(CTL_KEY)||"{}");if(q&&typeof q==="object")ctlPos=q}catch(e){}
+if(window.parent!==window)document.documentElement.classList.add("framed");
 let ctlSel=null,ctlDrag=null;
 const ctlPads=()=>[...document.querySelectorAll("#race .pad")];
 const ctlKey=el=>el.dataset.key||el.id||("p"+ctlPads().indexOf(el));
