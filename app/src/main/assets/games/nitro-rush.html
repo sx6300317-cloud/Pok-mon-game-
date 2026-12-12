@@ -77,9 +77,14 @@ p,.hint{color:var(--muted);font-size:14px;line-height:1.45}
 #count{position:absolute;left:0;right:0;top:20%;text-align:center;font-size:clamp(70px,20vmin,130px);font-weight:900;font-style:italic;color:#fff;pointer-events:none;text-shadow:0 1px 0 #ffb02e,0 3px 0 #ff7a2f,0 5px 0 #ff3d5a,0 7px 0 #8a1838,0 12px 22px #000}
 #count.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{from{transform:scale(2.1);opacity:0}to{transform:none;opacity:1}}
-#ctlBar{position:fixed;top:0;left:0;right:0;z-index:95;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:#0b1024f2;color:#fff;border-bottom:1px solid #ffffff2e}
+#ctlBar{position:fixed;top:0;left:0;right:0;z-index:95;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:#0b1024f2;color:#fff;border-bottom:1px solid #ffffff2e}
 #ctlBar.hide{display:none}
-body.ctledit .pads{outline:2px dashed #38bdf8;outline-offset:8px;cursor:move;border-radius:18px}
+#ctlBar small{color:#cfd6f5}
+.cbB{display:flex;gap:6px;align-items:center}
+.cbB output{min-width:48px;text-align:center;font-weight:800}
+.cbB button{padding:8px 11px}
+body.ctledit #race .pad{outline:2px dashed #38bdf8;outline-offset:6px;cursor:move}
+body.ctledit #race .pad.sel{outline:3px solid #fde047;outline-offset:6px;box-shadow:0 0 18px #fde04799}
 #race{padding:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #race.on{animation:none}
 .hud{position:absolute;top:max(8px,env(safe-area-inset-top));display:flex;gap:6px;flex-direction:column}
@@ -432,7 +437,7 @@ h2{text-shadow:0 3px 0 #6d102e,0 6px 12px #000a}
   <p class="hint" id="setHint">Open Settings from the pause menu to see the buttons change live.</p>
   <div class="row"><button class="grow" id="setReset">Reset</button><button class="primary grow" id="setDone">Done</button></div>
 </div></div>
-<div id="ctlBar" class="hide"><div><b>Move controls</b><br><small>Drag the buttons anywhere you like</small></div><button class="primary" id="ctlDone">Done</button></div>
+<div id="ctlBar" class="hide"><div class="cbT"><b>Move controls</b><small id="ctlInfo">Tap a button to select it, then drag it anywhere</small></div><div class="cbB"><button id="ctlMinus" class="small">−</button><output id="ctlSz">100%</output><button id="ctlPlus" class="small">+</button><button id="ctlRst" class="small">Reset</button><button class="primary small" id="ctlDone">Done</button></div></div>
 <div id="cdBox" class="hide"><div class="cdLabel">Race starts in</div><div id="cdNum">5</div><div class="cdLabel">Everyone is ready</div></div>
 <div id="nameBox" class="hide"><div class="nameCard"><h2>Welcome, racer!</h2><p>Pick the name other drivers will see above your car.</p><input id="nameIn" maxlength="14" autocomplete="off" placeholder="Your name"><button class="primary big" id="nameGo">Let's race</button></div></div>
 <div id="toast" role="alert"></div>
@@ -1848,36 +1853,54 @@ function gfxTune(now){
  if(avg>30)gfxRatio=Math.max(.75,gfxRatio*.85);
  else if(avg<19)gfxRatio=Math.min(GFX_CAP.auto,gfxRatio*1.08);
 }
-/* ====== CONTROLS: drag the left/right button groups; positions saved on this phone ====== */
+/* ====== CONTROLS: every button can be selected, moved anywhere, and resized (+ / −); saved on this phone ====== */
 const CTL_KEY="nr_pos";
-let ctlPos={L:{x:0,y:0},R:{x:0,y:0}};
-try{const q=JSON.parse(store.get(CTL_KEY)||"null");if(q&&q.L&&q.R)ctlPos=q}catch(e){}
-function ctlApply(){
- const L=document.querySelector(".pads.left"),R=document.querySelector(".pads.right");
- if(L)L.style.transform="translate("+ctlPos.L.x+"px,"+ctlPos.L.y+"px)";
- if(R)R.style.transform="translate("+ctlPos.R.x+"px,"+ctlPos.R.y+"px)";
+let ctlPos={};
+try{const q=JSON.parse(store.get(CTL_KEY)||"{}");if(q&&typeof q==="object")ctlPos=q}catch(e){}
+let ctlSel=null,ctlDrag=null;
+const ctlPads=()=>[...document.querySelectorAll("#race .pad")];
+const ctlKey=el=>el.dataset.key||el.id||("p"+ctlPads().indexOf(el));
+function ctlApplyOne(el){
+ const c=ctlPos[ctlKey(el)]||{x:0,y:0,s:1};
+ el.style.translate=c.x+"px "+c.y+"px";el.style.scale=c.s;
 }
-let ctlDrag=null;
+function ctlApply(){ctlPads().forEach(ctlApplyOne)}
+function ctlSave(){store.set(CTL_KEY,JSON.stringify(ctlPos))}
+function ctlShowSel(){
+ ctlPads().forEach(el=>el.classList.toggle("sel",el===ctlSel));
+ const c=ctlSel?(ctlPos[ctlKey(ctlSel)]||{s:1}):null;
+ $("ctlSz").textContent=c?Math.round(c.s*100)+"%":"100%";
+ $("ctlInfo").textContent=ctlSel?"Selected: "+(ctlSel.getAttribute("aria-label")||ctlKey(ctlSel))+" · drag it anywhere":"Tap a button to select it, then drag it anywhere";
+}
+function ctlResize(d){
+ if(!ctlSel)return toast("Tap a button first");
+ const k=ctlKey(ctlSel),c=ctlPos[k]||(ctlPos[k]={x:0,y:0,s:1});
+ c.s=Math.max(.5,Math.min(2.2,Math.round((c.s+d)*10)/10));
+ ctlApplyOne(ctlSel);ctlShowSel();ctlSave();
+}
 window.addEventListener("pointerdown",e=>{
  if(!document.body.classList.contains("ctledit"))return;
- const el=e.target.closest&&e.target.closest(".pads");if(!el)return;
+ const el=e.target.closest&&e.target.closest("#race .pad");if(!el)return;
  e.preventDefault();e.stopPropagation();
- const k=el.classList.contains("left")?"L":"R";
- ctlDrag={k,id:e.pointerId,x0:e.clientX,y0:e.clientY,ox:ctlPos[k].x,oy:ctlPos[k].y};
+ ctlSel=el;ctlShowSel();
+ const k=ctlKey(el),c=ctlPos[k]||(ctlPos[k]={x:0,y:0,s:1});
+ ctlDrag={el,k,id:e.pointerId,x0:e.clientX,y0:e.clientY,ox:c.x,oy:c.y};
 },true);
 window.addEventListener("pointermove",e=>{
  if(!ctlDrag||e.pointerId!==ctlDrag.id)return;
- const d=ctlDrag;ctlPos[d.k]={x:d.ox+(e.clientX-d.x0),y:d.oy+(e.clientY-d.y0)};ctlApply();
- const el=document.querySelector(d.k==="L"?".pads.left":".pads.right");if(!el)return;
- const r=el.getBoundingClientRect();let dx=0,dy=0;
+ const d=ctlDrag,c=ctlPos[d.k];c.x=d.ox+(e.clientX-d.x0);c.y=d.oy+(e.clientY-d.y0);ctlApplyOne(d.el);
+ const r=d.el.getBoundingClientRect();let dx=0,dy=0;
  if(r.left<0)dx=-r.left;if(r.right>innerWidth)dx=innerWidth-r.right;
  if(r.top<0)dy=-r.top;if(r.bottom>innerHeight)dy=innerHeight-r.bottom;
- if(dx||dy){ctlPos[d.k]={x:ctlPos[d.k].x+dx,y:ctlPos[d.k].y+dy};ctlApply()}
+ if(dx||dy){c.x+=dx;c.y+=dy;ctlApplyOne(d.el)}
 },true);
-window.addEventListener("pointerup",()=>{if(ctlDrag){ctlDrag=null;store.set(CTL_KEY,JSON.stringify(ctlPos))}},true);
+window.addEventListener("pointerup",()=>{if(ctlDrag){ctlDrag=null;ctlSave()}},true);
 window.addEventListener("pointercancel",()=>{ctlDrag=null},true);
-function ctlMoveOn(){$("settingsBox").classList.add("hide");$("overlay").classList.add("hide");document.body.classList.add("ctledit");$("ctlBar").classList.remove("hide");ctlApply()}
-function ctlMoveOff(){document.body.classList.remove("ctledit");$("ctlBar").classList.add("hide");if(G&&G.paused)$("overlay").classList.remove("hide")}
+function ctlMoveOn(){$("settingsBox").classList.add("hide");$("overlay").classList.add("hide");document.body.classList.add("ctledit");$("ctlBar").classList.remove("hide");ctlApply();ctlSel=null;ctlShowSel()}
+function ctlMoveOff(){document.body.classList.remove("ctledit");$("ctlBar").classList.add("hide");ctlPads().forEach(el=>el.classList.remove("sel"));ctlSel=null;if(G&&G.paused)$("overlay").classList.remove("hide")}
+$("ctlMinus").onclick=()=>ctlResize(-.1);
+$("ctlPlus").onclick=()=>ctlResize(.1);
+$("ctlRst").onclick=()=>{if(ctlSel){delete ctlPos[ctlKey(ctlSel)];ctlApplyOne(ctlSel);ctlSave();ctlShowSel()}else{ctlPos={};ctlSave();ctlApply()}};
 $("setMove").onclick=ctlMoveOn;
 $("ctlDone").onclick=ctlMoveOff;
 $("sG").addEventListener("change",()=>{gfxMode=$("sG").value;store.set("nr_gfx",gfxMode);gfxAcc=0;gfxN=0;gfxRatio=GFX_CAP[gfxMode];applySettings()});
@@ -1900,7 +1923,7 @@ function closeSettings(){$("settingsBox").classList.add("hide");if(setFrom==="pa
 $("btnSettings").onclick=()=>openSettings("home");
 $("pauseSet").onclick=()=>openSettings("pause");
 $("setDone").onclick=closeSettings;
-$("setReset").onclick=()=>{["nr_ctl","nr_ll","nr_lr","nr_ca"].forEach(k=>store.set(k,""));ctlPos={L:{x:0,y:0},R:{x:0,y:0}};store.set(CTL_KEY,"");ctlApply();applySettings()};
+$("setReset").onclick=()=>{["nr_ctl","nr_ll","nr_lr","nr_ca"].forEach(k=>store.set(k,""));ctlPos={};ctlSave();ctlApply();applySettings()};
 applySettings();ctlApply();
 
 /* ====== MAP CHOOSER ====== */
