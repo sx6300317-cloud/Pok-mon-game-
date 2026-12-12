@@ -8,6 +8,8 @@ const ips=()=>{try{return Object.values(os.networkInterfaces()).flat().filter(i=
 
 const server=http.createServer((req,res)=>{
   const url=req.url.split('?')[0];
+  if(url==='/nr-ping'){res.writeHead(200,{'content-type':'text/plain'});return res.end('nitro-rush')}
+  if(url==='/nitro'||url==='/nitro-rush.html'){return fs.readFile(path.join(__dirname,'nitro-rush.html'),(e,d)=>{if(e){res.writeHead(404);return res.end('nitro-rush.html missing')}res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(d)})}
   if(url!=='/'&&url!=='/index.html'&&url!=='/sobuj-praani.html'){res.writeHead(404);return res.end('not found')}
   fs.readFile(GAME,(err,data)=>{
     if(err){res.writeHead(500,{'content-type':'text/plain; charset=utf-8'});return res.end('sobuj-praani.html ফাইলটি server.js-এর পাশে রাখুন')}
@@ -19,7 +21,8 @@ const server=http.createServer((req,res)=>{
 
 /* ---------- রুম, লবি, চ্যাট: hub.js-এ ---------- */
 const createHub=require('./hub.js');
-const hub=createHub({count:COUNT,max:MAX,ips,port:PORT});
+const {createNitroHub,createMux}=require('./nitrohub.js');
+const hub=createMux(createHub({count:COUNT,max:MAX,ips,port:PORT}),createNitroHub());
 
 /* ---------- ছোট WebSocket (RFC 6455) ---------- */
 const frame=(op,data)=>{
@@ -44,7 +47,7 @@ server.on('upgrade',(req,sock)=>{
     while(!dead&&buf.length>=2){
       const op=buf[0]&15,fin=buf[0]&128,masked=buf[1]&128;let len=buf[1]&127,off=2;
       if(len===126){if(buf.length<4)return;len=buf.readUInt16BE(2);off=4}
-      if(!masked||!fin||len===127||len>4096)return c.close();
+      if(!masked||!fin||len===127||len>16384)return c.close();
       if(buf.length<off+4+len)return;
       const mask=buf.subarray(off,off+4),data=Buffer.from(buf.subarray(off+4,off+4+len));
       for(let i=0;i<len;i++)data[i]^=mask[i&3];
@@ -53,7 +56,7 @@ server.on('upgrade',(req,sock)=>{
       if(op===9){sock.write(frame(10,data));continue}
       if(op!==1)continue;
       if(Date.now()-since>1000){since=Date.now();count=0}
-      if(++count>60)return c.close();
+      if(++count>300)return c.close();
       try{const m=JSON.parse(data.toString('utf8'));if(m&&typeof m==='object')hub.msg(c,m)}catch(e){console.error('খারাপ বার্তা:',e.message)}
     }
   });

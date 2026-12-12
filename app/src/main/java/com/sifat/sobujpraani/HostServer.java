@@ -39,7 +39,7 @@ public class HostServer {
     }
 
     private static final String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    private static final int MAX_FRAME = 4096;
+    private static final int MAX_FRAME = 16384;
 
     private final Listener listener;
     private final Map<Integer, Conn> conns = new ConcurrentHashMap<>();
