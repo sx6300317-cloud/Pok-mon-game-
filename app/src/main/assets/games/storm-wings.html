@@ -89,6 +89,7 @@ button:disabled{opacity:.4}
    <div class="set"><span>Sensitivity <b id="vSens"></b></span><input type="range" id="sSens" min="0.5" max="1.6" step="0.05"></div>
    <div class="set"><span>Stick dead zone <b id="vDead"></b></span><input type="range" id="sDead" min="0" max="0.3" step="0.01"></div>
    <div class="set"><span>Invert pitch</span><input type="checkbox" id="sInv"></div>
+   <div class="set"><span>Time of day</span><select id="sTod"><option value="cycle">Cycle</option><option value="day">Day</option><option value="night">Night</option></select></div>
    <div class="set"><span>Show FPS</span><input type="checkbox" id="sFps"></div>
    <button id="bResetCfg" class="ghost">Reset settings</button>
   </div>
@@ -96,7 +97,7 @@ button:disabled{opacity:.4}
    <div class="note"><b>Touch:</b> drag the left circle to fly (up/down pitch, left/right roll). Slide the right bar for throttle. FIRE for guns. MISSILE launches a homing rocket once the target lock fills.</div>
    <div class="note"><b>Keyboard:</b> W/S or Up/Down pitch (S climbs), A/D or Left/Right roll, Shift/E throttle up, Q/Ctrl throttle down, Space fire, M missile, Esc pause.</div>
    <div class="note"><b>Controller:</b> left stick flies, RT fires, A launches a missile, LB/RB change throttle.</div>
-   <div class="note">Stay above 75 m/s or you stall. Mountains and the sea are fatal. Enemies show on the radar and as tags up to 25 km away.</div>
+   <div class="note">Stay above 75 m/s or you stall. Mountains and the sea are fatal. Enemies are boxed close up and show on the radar within 4.5 km. Fly around the mountain walls and watch for PULL UP.</div>
   </div>
  </div>
 </section>
@@ -109,6 +110,8 @@ button:disabled{opacity:.4}
   <select id="hMap"></select>
   <label>Match length</label>
   <select id="hTime"><option value="3">3 minutes</option><option value="4">4 minutes</option><option value="6">6 minutes</option></select>
+  <label>Time of day</label>
+  <select id="hTod"><option value="cycle">Cycle (day, then night)</option><option value="day">Day</option><option value="night">Night</option></select>
   <button class="big p" id="bHostGo">Open room</button>
   <button class="ghost" id="bHostBack">Back</button>
  </div>
@@ -170,9 +173,9 @@ button:disabled{opacity:.4}
 const $=id=>document.getElementById(id);
 const TAU=Math.PI*2,G9=9.81;
 const NEARB=1024,FARB=2048,NEARN=16,FARN=8,SKIRT=70;
-const HALF=30000;                 // battle-zone half width: 60 km square
+const HALF=7000;                  // arena half width: 14 km square, ringed by mountains
 const FAR_VIEW=34000;             // camera far plane
-const SEE_RANGE=25000;            // enemy tags and radar range
+const SEE_RANGE=4500;             // enemy boxes and radar range: close combat
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -186,7 +189,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const isTouch=()=>("ontouchstart" in window)||navigator.maxTouchPoints>0;
 
 /* ================= settings ================= */
-const DEF={gfx:"auto",sens:1,dead:.12,inv:false,fps:false,map:"peaks",time:4,name:""};
+const DEF={gfx:"auto",sens:1,dead:.12,inv:false,fps:false,map:"peaks",time:4,tod:"cycle",name:""};
 let CFG=Object.assign({},DEF);
 try{CFG=Object.assign({},DEF,JSON.parse(localStorage.getItem("sw3")||"{}"))}catch(e){}
 function saveCfg(){try{localStorage.setItem("sw3",JSON.stringify(CFG))}catch(e){}}
@@ -203,10 +206,10 @@ let M=MAPS.peaks,curMap="peaks";
 /* ================= quality presets ================= */
 /* radius = far terrain ring in 2048 m cells; near = ring that gets 1024 m detail */
 const PRESET={
- low:   {cap:1,  scale:.75,radius:5,near:1,f0:6500, f1:9800, drs:false},
- medium:{cap:1.5,scale:1,  radius:7,near:1,f0:9000, f1:13000,drs:false},
- high:  {cap:2,  scale:1,  radius:9,near:1,f0:12000,f1:17000,drs:false},
- auto:  {cap:1.5,scale:1,  radius:7,near:1,f0:9000, f1:13000,drs:true}
+ low:   {cap:1,  scale:.75,radius:3,near:1,f0:3000,f1:4200,drs:false},
+ medium:{cap:1.5,scale:1,  radius:4,near:1,f0:4200,f1:5600,drs:false},
+ high:  {cap:2,  scale:1,  radius:5,near:1,f0:5200,f1:7000,drs:false},
+ auto:  {cap:1.5,scale:1,  radius:4,near:1,f0:4200,f1:5600,drs:true}
 };
 
 /* ================= terrain ================= */
@@ -220,8 +223,12 @@ function terrainH(x,z){
  const ridge=1-Math.abs(vnoise(sx/8200+40,sz/8200-12)*2-1);
  let h=(n-.5-M.sea*.5)*1700*M.amp+Math.pow(Math.max(0,ridge-.5),2)*3800*M.amp;
  h*=.35+.65*Math.min(1,r/2600);
- const edge=clamp((r-(HALF-7000))/7000,0,1);
- return h-edge*2600;
+ const d=Math.max(Math.abs(x),Math.abs(z));
+ const ring=clamp((d-(HALF-2600))/1800,0,1);
+ const wall=(1800+1500*vnoise(sx/700+5,sz/700-9))*(0.8+0.2*vnoise(sx/160,sz/160));
+ h=h*(1-ring)+wall*ring;
+ const outer=clamp((d-(HALF+1800))/1600,0,1);
+ return h-outer*3200;
 }
 function groundCol(h,ny){
  let c;
@@ -263,7 +270,7 @@ void main(){
  float skyL=clamp(n.y*0.5+0.5,0.0,1.0);
  vec3 amb=mix(vec3(0.42,0.48,0.6),vec3(0.9,0.85,0.8),skyL);
  vec3 lit=base*(amb*0.55+vec3(1.0,0.96,0.88)*ndl*0.85);
- lit*=mix(vec3(1.0),vec3(0.3,0.36,0.6),uNight);
+ lit*=mix(vec3(1.0),vec3(0.42,0.5,0.78),uNight);
  float f=smoothstep(uF0,uF1,vD);
  o=vec4(mix(lit,uFog,f),1.0);
 }`;
@@ -535,7 +542,7 @@ function makePlane(key,name,team,bot){
  return{key,name,team,bot:!!bot,remote:false,p:[0,0,0],th:0,ph:0,ps:0,v:200,vel:[0,0,0],thr:.6,pr:0,prop:0,hp:100,alive:false,crashing:false,crashT:0,spin:0,cvel:[0,0,0],respawn:0,kills:0,deaths:0,deathN:0,seen:0,cool:0,mcool:0,ammo:600,mis:6,lock:0,locked:null,tgt:null,fx:0,color:TEAMS[team%TEAMS.length]};
 }
 function spawnPlane(pl){
- const a=Math.random()*TAU,r=1500+Math.random()*4500;
+ const a=Math.random()*TAU,r=800+Math.random()*2600;
  const x=Math.cos(a)*r,z=Math.sin(a)*r;
  pl.ps=Math.random()*TAU;pl.th=0;pl.ph=0;pl.pr=0;pl.v=210;
  pl.p=[x,groundAt(x,z)+520+Math.random()*250,z];
@@ -609,14 +616,14 @@ function launchMissile(pl){
  pl.mcool=2.2;pl.mis--;
  const f=basis(pl).f,v=[f[0]*280+pl.vel[0],f[1]*280+pl.vel[1],f[2]*280+pl.vel[2]];
  const tgt=(pl.locked&&pl.lock>=1&&pl.locked.alive)?pl.locked.key:null;
- const m=alloc(MIS);if(m){m.o=pl.key;m.p=[pl.p[0],pl.p[1],pl.p[2]];m.v=v;m.life=12;m.tgt=tgt;m.ghost=false;m.how="MISSILE"}
+ const m=alloc(MIS);if(m){m.o=pl.key;m.p=[pl.p[0],pl.p[1],pl.p[2]];m.v=v;m.life=7;m.tgt=tgt;m.ghost=false;m.how="MISSILE"}
  if(pl===me){playTone(260,.18);if(net.role)sendAll({k:"m",o:pl.key,p:m?m.p:null,v,tgt})}
 }
 function lockUpdate(pl,dt){
  let best=null,bd=1e9;const f=basis(pl).f;
  for(const q of planes.values()){
   if(q===pl||!q.alive)continue;
-  const d=dist(q.p,pl.p);if(d>4000)continue;
+  const d=dist(q.p,pl.p);if(d>2200)continue;
   if(dot(f,nrm(sub(q.p,pl.p)))>Math.cos(.17)&&d<bd){bd=d;best=q}
  }
  if(best){if(pl.locked!==best){pl.locked=best;pl.lock=0}pl.lock=Math.min(1.5,pl.lock+dt)}
@@ -625,7 +632,7 @@ function lockUpdate(pl,dt){
 function checkCrash(pl){
  const g=groundAt(pl.p[0],pl.p[2]);
  if(pl.p[1]<g+3)die(pl,null,"CRASH");
- if(pl===me)S.outside=Math.hypot(pl.p[0],pl.p[2])>HALF-3000;
+ if(pl===me)S.outside=Math.max(Math.abs(pl.p[0]),Math.abs(pl.p[2]))>HALF+900;
 }
 let AC=null;
 function playTone(f,d){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.03;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
@@ -644,8 +651,8 @@ function botThink(b){
  if(b.p[1]<g+140)out.pitch=Math.max(out.pitch,.8);
  if(b.v<150)out.thr=1;
  const ang=Math.acos(clamp(dot(f,dir),-1,1));
- out.fire=ang<.06&&bd<1000;
- if(ang<.12&&bd<2600&&Math.random()<.02){b.locked=best;b.lock=1.5;out.mis=true}
+ out.fire=ang<.06&&bd<700;
+ if(ang<.12&&bd<1800&&Math.random()<.02){b.locked=best;b.lock=1.5;out.mis=true}
  return out;
 }
 
@@ -685,9 +692,9 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
 function fillMaps(sel){sel.innerHTML="";for(const id of MAPIDS){const o=document.createElement("option");o.value=id;o.textContent=MAPS[id].name;sel.appendChild(o)}}
 fillMaps($("mapSolo"));fillMaps($("hMap"));
 $("nm").value=CFG.name||"";
-$("mapSolo").value=CFG.map;$("hMap").value=CFG.map;$("hTime").value=String(CFG.time);
+$("mapSolo").value=CFG.map;$("hMap").value=CFG.map;$("hTime").value=String(CFG.time);$("hTod").value=CFG.tod||"cycle";
 function syncSettingsUI(){
- $("sGfx").value=CFG.gfx;$("sSens").value=CFG.sens;$("sDead").value=CFG.dead;$("sInv").checked=CFG.inv;$("sFps").checked=CFG.fps;
+ $("sGfx").value=CFG.gfx;$("sSens").value=CFG.sens;$("sDead").value=CFG.dead;$("sInv").checked=CFG.inv;$("sFps").checked=CFG.fps;$("sTod").value=CFG.tod||"cycle";
  $("vSens").textContent=Number(CFG.sens).toFixed(2);$("vDead").textContent=Number(CFG.dead).toFixed(2);
 }
 syncSettingsUI();
@@ -696,6 +703,7 @@ $("sSens").oninput=e=>{CFG.sens=+e.target.value;$("vSens").textContent=CFG.sens.
 $("sDead").oninput=e=>{CFG.dead=+e.target.value;$("vDead").textContent=CFG.dead.toFixed(2);saveCfg()};
 $("sInv").onchange=e=>{CFG.inv=e.target.checked;saveCfg()};
 $("sFps").onchange=e=>{CFG.fps=e.target.checked;saveCfg()};
+$("sTod").onchange=e=>{CFG.tod=e.target.value;saveCfg()};
 $("bResetCfg").onclick=()=>{CFG=Object.assign({},DEF);saveCfg();syncSettingsUI();$("mapSolo").value=CFG.map;$("hMap").value=CFG.map;$("hTime").value=String(CFG.time);$("nm").value=""};
 function nameNow(){const v=($("nm").value||"").trim().slice(0,14)||"Pilot";CFG.name=v;saveCfg();return v}
 
@@ -737,7 +745,7 @@ function handle(d,from){
  switch(d.k){
   case "s": upsertRemote(d); break;
   case "b": {const b=alloc(BUL);if(b){b.o=d.o;b.p=d.p;b.v=d.v;b.life=1.7;b.ghost=true}break}
-  case "m": {const m=alloc(MIS);if(m){m.o=d.o;m.p=d.p;m.v=d.v;m.life=12;m.tgt=d.tgt;m.ghost=true}break}
+  case "m": {const m=alloc(MIS);if(m){m.o=d.o;m.p=d.p;m.v=d.v;m.life=7;m.tgt=d.tgt;m.ghost=true}break}
   case "hit": if(d.to===myKey&&me)hitPlane(me,d.dmg,d.by,d.how); break;
   case "dead": {
     const q=planes.get(d.key);
@@ -747,7 +755,7 @@ function handle(d,from){
   case "roster":
     if(net.role!=="host"){net.names=new Map(d.list.map(p=>[p.key,p.name]));if(d.cfg)net.cfg=d.cfg;renderLobby()}
     break;
-  case "start": beginCountdown(d.ms,d.map,d.time); break;
+  case "start": beginCountdown(d.ms,d.map,d.time,d.tod); break;
   case "end": if(S.playing)endMatch(); break;
  }
 }
@@ -831,8 +839,8 @@ function connectTo(h){
 function startHost(){
  const sess=++net.sess;
  net.role="host";S.mode="host";
- net.cfg={map:$("hMap").value,time:+$("hTime").value};
- CFG.map=net.cfg.map;CFG.time=net.cfg.time;saveCfg();
+ net.cfg={map:$("hMap").value,time:+$("hTime").value,tod:$("hTod").value};
+ CFG.map=net.cfg.map;CFG.time=net.cfg.time;CFG.tod=net.cfg.tod;saveCfg();
  net.names.clear();net.names.set("h",nameNow());net.peers.clear();
  planes.clear();me=makePlane("h",CFG.name||"Pilot",0,false);me.key="h";planes.set("h",me);
  myKey="h";
@@ -851,8 +859,8 @@ $("bConnect").onclick=()=>{const v=($("addr").value||"").trim();if(!v){$("joinNo
 $("bLeave").onclick=()=>leaveNet("");
 $("bStart").onclick=()=>{
  if(net.role!=="host"||net.names.size<2)return;
- sendAll({k:"start",ms:5000,map:net.cfg.map,time:net.cfg.time});
- beginCountdown(5000,net.cfg.map,net.cfg.time);
+ sendAll({k:"start",ms:5000,map:net.cfg.map,time:net.cfg.time,tod:net.cfg.tod});
+ beginCountdown(5000,net.cfg.map,net.cfg.time,net.cfg.tod);
 };
 
 /* ================= solo, countdown, match ================= */
@@ -865,10 +873,11 @@ function startSolo(){
  me=makePlane("me",CFG.name||"Pilot",0,false);me.key="me";planes.set("me",me);
  const names=["Falcon","Viper","Raptor","Hawk","Kestrel","Condor"];
  for(let i=0;i<6;i++){const b=makePlane("bot"+i,names[i],i+1,true);planes.set(b.key,b)}
- beginCountdown(3000,CFG.map,4);
+ beginCountdown(3000,CFG.map,4,CFG.tod);
 }
-function beginCountdown(ms,mapId,time){
- S.pendMap=MAPIDS.includes(mapId)?mapId:"peaks";S.pendTime=+time||4;
+function todNight(t){return t==="night"?1:t==="day"?0:(S.matchNo%3===2?1:0)}
+function beginCountdown(ms,mapId,time,tod){
+ S.pendMap=MAPIDS.includes(mapId)?mapId:"peaks";S.pendTime=+time||4;S.pendTod=tod||"cycle";
  S.cdEnd=performance.now()+ms;
  for(const q of planes.values())if(!q.remote&&!q.alive&&!q.crashing)spawnPlane(q);
  show("game");
@@ -877,7 +886,7 @@ function startMatch(){
  S.cdEnd=0;
  if(curMap!==S.pendMap){M=MAPS[S.pendMap];curMap=S.pendMap;resetTerrain()}
  S.timeLeft=S.pendTime*60;S.playing=true;S.paused=false;S.matchNo++;
- S.night=(S.matchNo%3===2)?1:0;
+ S.night=todNight(S.pendTod);
  for(const q of planes.values()){q.kills=0;q.deaths=0;q.deathN=0;q.seen=0}
  for(const b of BUL)b.on=false;for(const m of MIS)m.on=false;
  S.feed=[];S.bannerT=0;
@@ -904,8 +913,8 @@ function endMatch(){
 $("bAgain").onclick=()=>{
  if(net.role==="host"){
   net.cfg.map=MAPIDS[(MAPIDS.indexOf(net.cfg.map)+1)%MAPIDS.length];
-  sendAll({k:"start",ms:5000,map:net.cfg.map,time:net.cfg.time});
-  beginCountdown(5000,net.cfg.map,net.cfg.time);
+  sendAll({k:"start",ms:5000,map:net.cfg.map,time:net.cfg.time,tod:net.cfg.tod});
+  beginCountdown(5000,net.cfg.map,net.cfg.time,net.cfg.tod);
   sendRoster();
  }else if(!net.role)startSolo();
 };
@@ -1113,8 +1122,8 @@ function renderFrame(dt,now){
  let eye,tgt;
  if(me&&(S.playing||S.cdEnd||S.paused)){
   const b=basis(me);
-  const back=26+clamp((me.v-200)/160,0,1)*5;
-  const wantE=[me.p[0]-b.f[0]*back,me.p[1]+6.5,me.p[2]-b.f[2]*back];
+  const back=18+clamp((me.v-200)/160,0,1)*4;
+  const wantE=[me.p[0]-b.f[0]*back,me.p[1]+4.5,me.p[2]-b.f[2]*back];
   const wantT=[me.p[0]+b.f[0]*60,me.p[1]+b.f[1]*60,me.p[2]+b.f[2]*60];
   if(!S.camEye){S.camEye=wantE.slice();S.camTgt=wantT.slice()}
   const k=1-Math.exp(-dt*7);
@@ -1232,6 +1241,21 @@ function toScreen(p){
 }
 function rrect(x,y,w,h,r){h2.beginPath();h2.moveTo(x+r,y);h2.arcTo(x+w,y,x+w,y+h,r);h2.arcTo(x+w,y+h,x,y+h,r);h2.arcTo(x,y+h,x,y,r);h2.arcTo(x,y,x+w,y,r);h2.closePath()}
 function panel(x,y,w,h,tint){h2.fillStyle=tint||"rgba(5,12,24,.58)";rrect(x,y,w,h,12);h2.fill();h2.strokeStyle="rgba(125,211,252,.25)";h2.lineWidth=1;rrect(x+.5,y+.5,w-1,h-1,12);h2.stroke()}
+function enemyBox(x,y,d,c){
+ const bs=clamp(26000/Math.max(d,1),26,150),n=nightV>.5;
+ const q=bs*.5,t=bs*.28;
+ h2.save();
+ h2.strokeStyle=c;h2.lineWidth=n?3.2:2.4;
+ if(n){h2.shadowColor=c;h2.shadowBlur=10}
+ h2.beginPath();
+ h2.moveTo(x-q,y-q+t);h2.lineTo(x-q,y-q);h2.lineTo(x-q+t,y-q);
+ h2.moveTo(x+q-t,y-q);h2.lineTo(x+q,y-q);h2.lineTo(x+q,y-q+t);
+ h2.moveTo(x-q,y+q-t);h2.lineTo(x-q,y+q);h2.lineTo(x-q+t,y+q);
+ h2.moveTo(x+q-t,y+q);h2.lineTo(x+q,y+q);h2.lineTo(x+q,y+q-t);
+ h2.stroke();
+ if(n){h2.globalAlpha=.14;h2.fillStyle=c;h2.fillRect(x-q,y-q,bs,bs)}
+ h2.restore();
+}
 function bar(x,y,w,h,v,c){h2.fillStyle="rgba(255,255,255,.14)";rrect(x,y,w,h,h/2);h2.fill();h2.fillStyle=c;rrect(x,y,Math.max(h,w*clamp(v,0,1)),h,h/2);h2.fill()}
 function hudDraw(){
  const W=innerWidth,H=innerHeight,hs=Math.min(2,devicePixelRatio||1);
@@ -1261,18 +1285,19 @@ function hudDraw(){
   if(s){const locked=me.lock>=1;const c=locked?"#fb7185":"#fde047";h2.strokeStyle=c;h2.lineWidth=3;const r=34;rrect(s[0]-r,s[1]-r,r*2,r*2,6);h2.stroke();h2.fillStyle=c;h2.textAlign="center";h2.font="800 12px system-ui,Arial";h2.fillText(locked?"LOCKED":"LOCK "+Math.round(me.lock*100)+"%",s[0],s[1]-r-12)}
  }
  const cxS=W/2,cyS=H/2;
- for(const q of planes.values()){
-  if(q===me||!q.alive)continue;
+ let labN=0;
+ const enemies=[...planes.values()].filter(q=>q!==me&&q.alive&&dist(q.p,me.p)<=SEE_RANGE).sort((a,b)=>dist(a.p,me.p)-dist(b.p,me.p));
+ for(const q of enemies){
   const d=dist(q.p,me.p);
-  if(d>SEE_RANGE)continue;
+  const showLbl=labN++<3;
   const s=toScreen(q.p);
   const label=q.name+"  "+(d>=1000?(d/1000).toFixed(1)+" km":Math.round(d)+" m");
   const c=`rgb(${Math.round(q.color[0]*255)},${Math.round(q.color[1]*255)},${Math.round(q.color[2]*255)})`;
   if(s&&s[0]>0&&s[0]<W&&s[1]>0&&s[1]<H){
-   h2.fillStyle=c;h2.beginPath();h2.moveTo(s[0],s[1]-9);h2.lineTo(s[0]+7,s[1]);h2.lineTo(s[0],s[1]+9);h2.lineTo(s[0]-7,s[1]);h2.closePath();h2.fill();
-   h2.textAlign="center";h2.font="700 12px system-ui,Arial";h2.fillStyle="rgba(5,12,24,.7)";
-   const tw=h2.measureText(label).width+14;h2.fillRect(s[0]-tw/2,s[1]-34,tw,18);
-   h2.fillStyle="#fff";h2.fillText(label,s[0],s[1]-25);
+   enemyBox(s[0],s[1],d,c);
+   if(showLbl){h2.textAlign="center";h2.font="700 12px system-ui,Arial";h2.fillStyle="rgba(5,12,24,.7)";
+   const tw=h2.measureText(label).width+14;h2.fillRect(s[0]-tw/2,s[1]-54,tw,18);
+   h2.fillStyle="#fff";h2.fillText(label,s[0],s[1]-45);}
   }else{
    /* direction in camera space */
    const rel=sub(q.p,me.p);
@@ -1281,7 +1306,7 @@ function hudDraw(){
    if(z<0)ang=Math.atan2(-x,-y);
    const ex=cxS+Math.sin(ang)*(Math.min(W,H)/2-44),ey=cyS-Math.cos(ang)*(Math.min(W,H)/2-44);
    h2.save();h2.translate(ex,ey);h2.rotate(ang);h2.fillStyle=c;h2.beginPath();h2.moveTo(0,-11);h2.lineTo(8,8);h2.lineTo(-8,8);h2.closePath();h2.fill();h2.restore();
-   h2.textAlign="center";h2.font="700 11px system-ui,Arial";h2.fillStyle="#fff";h2.fillText(label,ex,ey+(Math.cos(ang)>0?-20:20));
+   h2.textAlign="center";h2.font="700 11px system-ui,Arial";h2.fillStyle="#fff";if(showLbl)h2.fillText(label,ex,ey+(Math.cos(ang)>0?-20:20));
   }
  }
  /* hit marker */
@@ -1346,6 +1371,7 @@ function hudDraw(){
  h2.fillStyle="#fff";h2.font="900 26px system-ui,Arial";h2.fillText(String(alt),W/2+155,H-62);
  h2.font="700 11px system-ui,Arial";h2.fillStyle="#8ea3c7";h2.fillText("ALTITUDE M",W/2+155,H-40);
  if(me.v<80&&me.alive&&S.playing){h2.fillStyle="#fb7185";h2.font="900 22px system-ui,Arial";h2.fillText("STALL",W/2,H*.62)}
+ if(me.alive&&S.playing&&alt<130&&me.v>60){h2.fillStyle="#fbbf24";h2.font="900 22px system-ui,Arial";h2.fillText("PULL UP",W/2,H*.62)}
  if(S.outside){h2.fillStyle="#fbbf24";h2.font="800 16px system-ui,Arial";h2.fillText("Return to the battle zone",W/2,H*.38)}
  if(S.cdEnd&&!S.playing){const n=Math.max(0,Math.ceil((S.cdEnd-performance.now())/1000));h2.fillStyle="#fff";h2.font="900 72px system-ui,Arial";h2.fillText(n?String(n):"GO",W/2,H*.36)}
  if(me.crashing){h2.fillStyle="#fb7185";h2.font="800 20px system-ui,Arial";h2.fillText("You are going down…",W/2,H*.42)}
