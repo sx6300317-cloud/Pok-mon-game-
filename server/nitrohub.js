@@ -26,11 +26,13 @@ function createNitroHub(){
   };
 }
 /* mux(hub,nhub): same API as createHub, routes by m.nr */
-function createMux(hub,nhub){
+function createMux(hub,nhub,fhub){
+  /* routes each client's messages: nr:1 -> Nitro Rush relay, fl:1 -> Storm Wings relay, anything else -> Valley hub */
+  const route=(c,m,key,h)=>{m[key]=0;if(!c[key])c[key]={send:c.nsend,close:c.nclose};h.msg(c[key],m)};
   return{
     open(send,close){const c=hub.open(send,close);c.nsend=send;c.nclose=close;return c},
-    msg(c,m){if(m&&m.nr){m.nr=0;if(!c.nr){c.nr={send:c.nsend,close:c.nclose}}nhub.msg(c.nr,m)}else hub.msg(c,m)},
-    end(c){if(c.nr)nhub.end(c.nr);hub.end(c)},
-    rooms:hub.rooms,hub,nhub};
+    msg(c,m){if(m&&m.nr)route(c,m,'nr',nhub);else if(m&&m.fl&&fhub)route(c,m,'fl',fhub);else hub.msg(c,m)},
+    end(c){if(c.nr)nhub.end(c.nr);if(c.fl&&fhub)fhub.end(c.fl);hub.end(c)},
+    rooms:hub.rooms,hub,nhub,fhub};
 }
 if(typeof module!=='undefined')module.exports={createNitroHub,createMux};
