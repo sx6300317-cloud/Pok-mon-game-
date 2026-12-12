@@ -2539,12 +2539,48 @@ function createHub(o){
   return{open(send,close){return{id:0,room:null,send,close,lastChat:0}},msg:onMessage,end:onLeave,rooms};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createHub;
+/* Nitro Rush relay + mux: same transport as the Valley hub (WebSocket), different message set.
+   Nitro messages carry nr:1. Used by server.js, the in-app host (apphost.js) and the Worker. */
+function createNitroHub(){
+  let host=null,nid=1;const guests=new Map(),waiting=new Set();
+  const j=(c,o)=>{try{c.send(o)}catch(e){}};
+  function admit(c){c.nid=nid++;guests.set(c.nid,c);waiting.delete(c);j(c,{t:'joined',id:c.nid});j(host,{t:'peer',id:c.nid})}
+  return{
+    msg(c,m){
+      if(m.t==='host'){
+        if(host&&host!==c){for(const g of guests.values())j(g,{t:'hostgone'});guests.clear()}
+        host=c;c.role='host';j(c,{t:'hosting'});for(const w of [...waiting])admit(w);
+      }else if(m.t==='join'){
+        if(c.role)return;c.role='guest';
+        if(host)admit(c);else{waiting.add(c);j(c,{t:'waiting'})}
+      }else if(m.t==='to'&&c===host){
+        const g=guests.get(m.id);if(g)j(g,{t:'from',d:m.d});
+      }else if(m.t==='toHost'&&c.role==='guest'&&guests.has(c.nid)&&host){
+        j(host,{t:'from',id:c.nid,d:m.d});
+      }
+    },
+    end(c){
+      waiting.delete(c);
+      if(c===host){host=null;for(const g of guests.values())j(g,{t:'hostgone'});guests.clear()}
+      else if(c.nid&&guests.delete(c.nid)&&host)j(host,{t:'gone',id:c.nid});
+    }
+  };
+}
+/* mux(hub,nhub): same API as createHub, routes by m.nr */
+function createMux(hub,nhub){
+  return{
+    open(send,close){const c=hub.open(send,close);c.nsend=send;c.nclose=close;return c},
+    msg(c,m){if(m&&m.nr){m.nr=0;if(!c.nr){c.nr={send:c.nsend,close:c.nclose}}nhub.msg(c.nr,m)}else hub.msg(c,m)},
+    end(c){if(c.nr)nhub.end(c.nr);hub.end(c)},
+    rooms:hub.rooms,hub,nhub};
+}
+if(typeof module!=='undefined')module.exports={createNitroHub,createMux};
 
 
 const APP=!!window.GtiHost;
 const AppHost={hub:null,conns:new Map(),scanCb:null,
  start(){if(!APP)return false;
-  try{if(!this.hub)this.hub=createHub({count:5,max:30,port:8080,ips:()=>{try{return JSON.parse(GtiHost.ips())}catch(e){return[]}}});return GtiHost.start(8080)==='ok'}catch(e){return false}},
+  try{if(!this.hub)this.hub=createMux(createHub({count:5,max:30,port:8080,ips:()=>{try{return JSON.parse(GtiHost.ips())}catch(e){return[]}}}),createNitroHub());return GtiHost.start(8080)==='ok'}catch(e){return false}},
  find(cb){this.scanCb=cb;try{GtiHost.scan(8080)}catch(e){this.scanCb=null;cb([])}}};
 window.__hostEv=(id,ev,text)=>{const H=AppHost;if(!H.hub)return;
  if(ev==='open')H.conns.set(id,H.hub.open(o=>{try{GtiHost.send(id,JSON.stringify(o))}catch(e){}},()=>{try{GtiHost.close(id)}catch(e){}}));
@@ -2552,6 +2588,8 @@ window.__hostEv=(id,ev,text)=>{const H=AppHost;if(!H.hub)return;
   if(ev==='msg'){try{const m=JSON.parse(text);if(m&&typeof m==='object')H.hub.msg(c,m)}catch(e){}}
   else if(ev==='close'){H.conns.delete(id);H.hub.end(c)}}};
 window.__scanDone=l=>{const f=AppHost.scanCb;AppHost.scanCb=null;if(f)f(Array.isArray(l)?l:[])};
+
+window.AppHost=AppHost;AppHost.nrOK=true;
 
 
 const DEV_API='';
