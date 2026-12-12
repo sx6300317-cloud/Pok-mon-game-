@@ -748,7 +748,9 @@ const cleanName=s=>String(s||"").replace(/[\u0000-\u001f]/g,"").trim().slice(0,1
 const me={name:cleanName(store.get("nr_name")||"Player"+Math.floor(Math.random()*90+10)),car:int(store.get("nr_car"),CARS.length-1),color:int(store.get("nr_color"),COLORS.length-1),ready:false};
 let current="home",garageReturn="home",toastT;
 
-function show(id){if(id!=="race")stopRace();$$(".screen").forEach(s=>s.classList.toggle("on",s.id===id));current=id;$(id).scrollTop=0;if(id==="home"&&typeof snapPicker==="function")requestAnimationFrame(()=>snapPicker("auto"))}
+/* auto-rotate like the Valley game: landscape while racing, portrait in menus */
+function setOrient(l){try{if(window.GtiHost&&GtiHost.orient)GtiHost.orient(l?1:0);else if(screen.orientation&&screen.orientation.lock){if(l){const f=document.documentElement;Promise.resolve(f.requestFullscreen&&!document.fullscreenElement?f.requestFullscreen():0).catch(()=>{}).then(()=>screen.orientation.lock("landscape")).catch(()=>{})}else screen.orientation.unlock()}}catch(e){}}
+function show(id){const prevScreen=current;if(id==="race")setOrient(true);else if(prevScreen==="race")setOrient(false);if(id!=="race")stopRace();$$(".screen").forEach(s=>s.classList.toggle("on",s.id===id));current=id;$(id).scrollTop=0;if(id==="home"&&typeof snapPicker==="function")requestAnimationFrame(()=>snapPicker("auto"))}
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),3000)}
 
 function renderList(el,list,tags){
@@ -1663,7 +1665,7 @@ function raceFrame(now){
  const fov=Math.min(1.5,Math.max(1.05,2*Math.atan(.52/asp)))+.08*(m.bk||0),proj=perspective(fov,asp,2.4,2600),vp=matMul(proj,view);
  gl.viewport(0,0,W,H);gl.clearColor(.45,.75,.8,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  G.gpu.draw(vp,now/1000);
- for(const c of G.cars){const road=G.track.at(c.s);G.gpu.shadow(vp,carMatrix({...c,y:road.air?G.world.ground(c.x,c.z,c.y-4):c.y},SCALE,.12))}
+ for(const c of G.cars){if(gfxMode==="low"&&!c.mine)continue;const road=G.track.at(c.s);G.gpu.shadow(vp,carMatrix({...c,y:road.air?G.world.ground(c.x,c.z,c.y-4):c.y},SCALE,.12))}
  gl.enable(gl.DEPTH_TEST);
  for(const c of G.cars)draw3d.car(proj,view,eye,carMatrix(c,SCALE,.02),c.car,c.color,1,0);
  updateTags(vp);
