@@ -172,6 +172,7 @@ button:disabled{opacity:.4}
 /* ================= utilities ================= */
 const $=id=>document.getElementById(id);
 const TAU=Math.PI*2,G9=9.81;
+const PLANE_SCALE=2.4;            // aircraft drawn 2.4x bigger
 const NEARB=1024,FARB=2048,NEARN=16,FARN=8,SKIRT=70;
 const HALF=7000;                  // arena half width: 14 km square, ringed by mountains
 const FAR_VIEW=34000;             // camera far plane
@@ -219,24 +220,26 @@ function terrainH(x,z){
  const sx=x+M.seed*997,sz=z-M.seed*613;
  const r=Math.hypot(x,z);
  let n=0,a=.5,f=1/3600;
- for(let i=0;i<6;i++){n+=a*vnoise(sx*f+i*17.3,sz*f-i*9.1);a*=.5;f*=2.03}
+ for(let i=0;i<5;i++){n+=a*vnoise(sx*f+i*17.3,sz*f-i*9.1);a*=.45;f*=2.0}
  const ridge=1-Math.abs(vnoise(sx/8200+40,sz/8200-12)*2-1);
  let h=(n-.5-M.sea*.5)*1700*M.amp+Math.pow(Math.max(0,ridge-.5),2)*3800*M.amp;
  h*=.35+.65*Math.min(1,r/2600);
  const d=Math.max(Math.abs(x),Math.abs(z));
  const ring=clamp((d-(HALF-2600))/1800,0,1);
- const wall=(1800+1500*vnoise(sx/700+5,sz/700-9))*(0.8+0.2*vnoise(sx/160,sz/160));
+ const wall=(1800+1400*vnoise(sx/700+5,sz/700-9)+520*vnoise(sx/210,sz/210+3))*(0.9+0.1*vnoise(sx/400,sz/400));
  h=h*(1-ring)+wall*ring;
  const outer=clamp((d-(HALF+1800))/1600,0,1);
  return h-outer*3200;
 }
-function groundCol(h,ny){
+function groundCol(h,ny,x,z){
+ const n1=vnoise(x/140,z/140),n2=vnoise(x/35+9,z/35-4);
  let c;
- if(h<2)c=[.8,.74,.5];
- else if(h<380)c=mix3([.2,.44,.15],[.34,.5,.19],clamp((h-40)/320,0,1));
- else if(h<900)c=mix3([.32,.4,.19],[.46,.4,.33],clamp((h-380)/520,0,1));
- else c=mix3([.5,.46,.42],[.96,.97,1],clamp((h-900)/300,0,1));
- return mix3(c,[.4,.36,.3],clamp((.9-ny)/.35,0,1)*.8);
+ if(h<6)c=mix3([.8,.72,.48],[.9,.84,.58],n1);
+ else if(h<420)c=mix3([.14,.38,.11],[.3,.5,.17],n1*.7+n2*.3);
+ else if(h<900)c=mix3([.36,.4,.2],[.48,.42,.32],n1);
+ else c=mix3([.46,.44,.42],[.95,.97,1],clamp((h-900)/260,0,1)*(0.7+0.3*n2));
+ const rock=mix3(c,[.36,.32,.28],clamp((.8-ny)/.22,0,1));
+ return mix3(rock,mix3(rock,[0,0,0],.12),n2*.6);
 }
 function groundAt(x,z){return Math.max(terrainH(x,z),0)}
 
@@ -255,12 +258,12 @@ function prog(vs,fs){
 const LIT_VS=`#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aC; layout(location=2) in vec3 aN;
 uniform mat4 uVP; uniform mat4 uM; uniform vec3 uEye;
-out vec3 vC; out vec3 vN; out float vD;
-void main(){ vec4 w=uM*vec4(aP,1.0); vC=aC; vN=mat3(uM)*aN; vD=distance(w.xyz,uEye); gl_Position=uVP*w; }`;
+out vec3 vC; out vec3 vN; out float vD; out vec3 vW;
+void main(){ vec4 w=uM*vec4(aP,1.0); vC=aC; vN=mat3(uM)*aN; vD=distance(w.xyz,uEye); vW=w.xyz; gl_Position=uVP*w; }`;
 const LIT_FS=`#version 300 es
 precision highp float;
-in vec3 vC; in vec3 vN; in float vD;
-uniform vec3 uSun; uniform vec3 uFog; uniform float uNight; uniform float uF0; uniform float uF1; uniform vec3 uTint;
+in vec3 vC; in vec3 vN; in float vD; in vec3 vW;
+uniform vec3 uEye; uniform vec3 uSun; uniform vec3 uFog; uniform float uNight; uniform float uF0; uniform float uF1; uniform vec3 uTint;
 out vec4 o;
 void main(){
  vec3 base=vC;
@@ -271,6 +274,8 @@ void main(){
  vec3 amb=mix(vec3(0.42,0.48,0.6),vec3(0.9,0.85,0.8),skyL);
  vec3 lit=base*(amb*0.55+vec3(1.0,0.96,0.88)*ndl*0.85);
  lit*=mix(vec3(1.0),vec3(0.42,0.5,0.78),uNight);
+ vec3 Vw=normalize(uEye-vW); vec3 Hw=normalize(normalize(uSun)+Vw);
+ lit+=vec3(pow(max(dot(n,Hw),0.0),40.0)*0.3*ndl);
  float f=smoothstep(uF0,uF1,vD);
  o=vec4(mix(lit,uFog,f),1.0);
 }`;
@@ -347,7 +352,7 @@ function buildBlock(ox,oz,size,N,tier,ci,cj){
  for(let b=0;b<n;b++)for(let a=0;a<n;a++){
   const x=ox+a*st,z=oz+b*st,h=terrainH(x,z);
   const dx=(terrainH(x+e,z)-terrainH(x-e,z))/(2*e),dz=(terrainH(x,z+e)-terrainH(x,z-e))/(2*e);
-  const l=Math.hypot(dx,1,dz),ny=1/l,c=groundCol(h,ny);
+  const l=Math.hypot(dx,1,dz),ny=1/l,c=groundCol(h,ny,x,z);
   G[b*n+a]=[x,h,z,c[0],c[1],c[2],-dx/l,ny,-dz/l];
  }
  const V=[];
@@ -489,9 +494,10 @@ function basis(pl){
 }
 function modelMatrix(pl){
  const b=basis(pl),m=new Float32Array(16);
- m[0]=b.r[0];m[1]=b.r[1];m[2]=b.r[2];
- m[4]=b.u[0];m[5]=b.u[1];m[6]=b.u[2];
- m[8]=b.f[0];m[9]=b.f[1];m[10]=b.f[2];
+ const SC=PLANE_SCALE;
+ m[0]=b.r[0]*SC;m[1]=b.r[1]*SC;m[2]=b.r[2]*SC;
+ m[4]=b.u[0]*SC;m[5]=b.u[1]*SC;m[6]=b.u[2]*SC;
+ m[8]=b.f[0]*SC;m[9]=b.f[1]*SC;m[10]=b.f[2]*SC;
  m[12]=pl.p[0];m[13]=pl.p[1];m[14]=pl.p[2];m[15]=1;
  return m;
 }
@@ -1052,7 +1058,7 @@ function update(dt){
   b.p[0]+=b.v[0]*dt;b.p[1]+=b.v[1]*dt;b.p[2]+=b.v[2]*dt;
   if(b.ghost)continue;
   let hit=false;
-  for(const q of planes.values()){if(q.key===b.o||!q.alive)continue;if(dist(q.p,b.p)<9){hitBy(q,7,b.o,"GUNS");hit=true;break}}
+  for(const q of planes.values()){if(q.key===b.o||!q.alive)continue;if(dist(q.p,b.p)<14){hitBy(q,7,b.o,"GUNS");hit=true;break}}
   if(hit||b.p[1]<groundAt(b.p[0],b.p[2]))b.on=false;
  }
  /* missiles */
@@ -1095,8 +1101,9 @@ function update(dt){
    const tail=[q.p[0]-b.f[0]*6,q.p[1]-b.f[1]*6,q.p[2]-b.f[2]*6];
    if(q.thr>.55)spawnPart(tail,[0,0,0],.35,[1,.6,.25],.7,9,.9);
    if(q.v>205)for(const s of [-1,1]){
-    const w=[q.p[0]+b.r[0]*6.4*s,q.p[1]+b.r[1]*6.4*s,q.p[2]+b.r[2]*6.4*s];
+    const w=[q.p[0]+b.r[0]*6.4*s*PLANE_SCALE,q.p[1]+b.r[1]*6.4*s*PLANE_SCALE,q.p[2]+b.r[2]*6.4*s*PLANE_SCALE];
     spawnPart(w,[0,0,0],2.6,[.92,.95,1],.35,7,.995);
+    if(nightV>.5)spawnPart(w,[0,0,0],.12,s<0?[1,.2,.2]:[.3,1,.45],1,16,.9);
    }
   }
  }
@@ -1122,8 +1129,8 @@ function renderFrame(dt,now){
  let eye,tgt;
  if(me&&(S.playing||S.cdEnd||S.paused)){
   const b=basis(me);
-  const back=18+clamp((me.v-200)/160,0,1)*4;
-  const wantE=[me.p[0]-b.f[0]*back,me.p[1]+4.5,me.p[2]-b.f[2]*back];
+  const back=24+clamp((me.v-200)/160,0,1)*5;
+  const wantE=[me.p[0]-b.f[0]*back,me.p[1]+6,me.p[2]-b.f[2]*back];
   const wantT=[me.p[0]+b.f[0]*60,me.p[1]+b.f[1]*60,me.p[2]+b.f[2]*60];
   if(!S.camEye){S.camEye=wantE.slice();S.camTgt=wantT.slice()}
   const k=1-Math.exp(-dt*7);
@@ -1264,25 +1271,12 @@ function hudDraw(){
  if(!me||(S.screen!=="game"&&S.screen!=="pauseS"))return;
  const B=basis(me),f=B.f;
  h2.textBaseline="middle";h2.font="700 14px system-ui,Arial";
- /* gunsight */
- const gs=toScreen([me.p[0]+f[0]*900,me.p[1]+f[1]*900,me.p[2]+f[2]*900]);
- if(gs&&me.alive&&S.playing){h2.strokeStyle="rgba(255,255,255,.85)";h2.lineWidth=2;h2.beginPath();h2.arc(gs[0],gs[1],12,0,TAU);h2.stroke();h2.beginPath();h2.moveTo(gs[0]-20,gs[1]);h2.lineTo(gs[0]-14,gs[1]);h2.moveTo(gs[0]+14,gs[1]);h2.lineTo(gs[0]+20,gs[1]);h2.stroke()}
- /* attitude indicator */
- if(me.alive&&S.playing){
-  const cx=W/2,cy=H/2+10;
-  h2.save();h2.beginPath();h2.arc(cx,cy,70,0,TAU);h2.clip();
-  h2.translate(cx,cy);h2.rotate(-me.ph);h2.translate(0,me.th*180/Math.PI*2.2);
-  h2.fillStyle="rgba(56,189,248,.25)";h2.fillRect(-120,-300,240,300);
-  h2.fillStyle="rgba(180,120,60,.25)";h2.fillRect(-120,0,240,300);
-  h2.strokeStyle="rgba(255,255,255,.7)";h2.lineWidth=1.5;h2.beginPath();h2.moveTo(-120,0);h2.lineTo(120,0);h2.stroke();
-  h2.restore();
-  h2.strokeStyle="rgba(251,191,36,.9)";h2.lineWidth=3;h2.beginPath();h2.arc(cx,cy,70,0,TAU);h2.stroke();
- }
- /* enemy tags up to 25 km, edge arrows for enemies off screen */
+ /* small centre dot */
+ h2.fillStyle="rgba(255,255,255,.8)";h2.beginPath();h2.arc(W/2,H/2,2.5,0,TAU);h2.fill();
  const lt=me.locked&&me.locked.alive?me.locked:null;
  if(lt&&me.alive&&S.playing){
   const s=toScreen(lt.p);
-  if(s){const locked=me.lock>=1;const c=locked?"#fb7185":"#fde047";h2.strokeStyle=c;h2.lineWidth=3;const r=34;rrect(s[0]-r,s[1]-r,r*2,r*2,6);h2.stroke();h2.fillStyle=c;h2.textAlign="center";h2.font="800 12px system-ui,Arial";h2.fillText(locked?"LOCKED":"LOCK "+Math.round(me.lock*100)+"%",s[0],s[1]-r-12)}
+  if(s){const locked=me.lock>=1;const c=locked?"#fb7185":"#fde047";h2.strokeStyle=c;h2.lineWidth=3;const r=34;rrect(s[0]-r,s[1]-r,r*2,r*2,6);h2.stroke();h2.fillStyle=c;h2.textAlign="center";h2.font="800 12px system-ui,Arial";h2.fillText(locked?"LOCKED":"LOCK "+Math.round(me.lock*100)+"%",s[0],s[1]+r+14)}
  }
  const cxS=W/2,cyS=H/2;
  let labN=0;
@@ -1304,7 +1298,7 @@ function hudDraw(){
    const x=dot(rel,B.r),y=dot(rel,B.u),z=dot(rel,B.f);
    let ang=Math.atan2(x,y);
    if(z<0)ang=Math.atan2(-x,-y);
-   const ex=cxS+Math.sin(ang)*(Math.min(W,H)/2-44),ey=cyS-Math.cos(ang)*(Math.min(W,H)/2-44);
+   const ex=cxS+Math.sin(ang)*Math.max(120,W/2-200),ey=cyS-Math.cos(ang)*Math.max(90,H/2-70);
    h2.save();h2.translate(ex,ey);h2.rotate(ang);h2.fillStyle=c;h2.beginPath();h2.moveTo(0,-11);h2.lineTo(8,8);h2.lineTo(-8,8);h2.closePath();h2.fill();h2.restore();
    h2.textAlign="center";h2.font="700 11px system-ui,Arial";h2.fillStyle="#fff";if(showLbl)h2.fillText(label,ex,ey+(Math.cos(ang)>0?-20:20));
   }
