@@ -117,7 +117,7 @@ export class Acct {
     try { b = await request.json(); } catch (e) {}
     if (b.op === 'top') {
       const all = await this.s.list({ prefix: 'a:' }), rows = [];
-      for (const [, r] of all) if (r && typeof r.score === 'number' && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null, cr: r.cr || 0, bd: r.bd || 0 });
+      for (const [, r] of all) if (r && typeof r.score === 'number' && r.score > 0 && r.dn) rows.push({ n: r.dn, score: r.score, look: r.look || null, cr: r.cr || 0, bd: r.bd || 0 });
       rows.sort((x, y) => y.score - x.score);
       const who = String(b.name || '').trim().toLowerCase();
       const idx = who ? rows.findIndex((r) => String(r.n).trim().toLowerCase() === who) : -1;
