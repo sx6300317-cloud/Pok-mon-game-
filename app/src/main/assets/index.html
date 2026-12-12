@@ -400,6 +400,34 @@ body.needlogin>*:not(#acct):not(#c):not(#load){visibility:hidden!important}
 @media (max-height:420px){#acct{align-items:flex-start}#acct #aclogo{display:none}#acct .ac{padding:10px 16px}#acct input{margin:5px 0;padding:8px}}
 #acct textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:8px;font-size:13px;border:2px solid #cfe3c8;border-radius:10px}
 #pwp input{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border-radius:10px;border:2px solid #c9b88a;font-size:16px}#pwp,#bkp{position:fixed;z-index:99991;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,92vw);max-height:92vh;overflow:auto}
+#creator{display:none!important}
+#hub{position:fixed;inset:0;z-index:9000;background:radial-gradient(120% 90% at 20% 0%,#25406a 0%,#0f1b30 60%,#0a1220 100%);color:#fff;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#hub[hidden]{display:none}
+#hub .hbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 10px calc(16px + env(safe-area-inset-left,0px));background:#0b1424cc;border-bottom:1px solid #ffffff22}
+#hub .hl b{font-size:20px;letter-spacing:.3px}
+#hub .hr{display:flex;align-items:center;gap:10px}
+#hubu{font-size:13px;opacity:.85;max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hubdev{border:0;border-radius:12px;padding:9px 14px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(#3b82f6,#1d4ed8);cursor:pointer;touch-action:manipulation}
+#hub .hbody{flex:1;overflow:auto;padding:14px calc(16px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));-webkit-overflow-scrolling:touch}
+#hub h3{margin:4px 0 12px;font-size:16px;opacity:.9}
+#hubg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.gc{all:unset;box-sizing:border-box;display:flex;flex-direction:column;background:#16233a;border:2px solid #ffffff18;border-radius:16px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.gc:active{transform:scale(.98)}.gc:hover{border-color:#6aa8ff}
+.gc .th{height:clamp(90px,30vh,190px);display:flex;align-items:center;justify-content:center;font-size:56px;background-size:cover;background-position:center}
+.gc .th img{max-height:80%;max-width:60%;filter:drop-shadow(0 4px 8px #0008)}
+.gc .tx{padding:10px 12px 12px}.gc b{display:block;font-size:16px}.gc small{display:block;opacity:.75;font-size:12px;margin:2px 0 8px;line-height:1.3}
+.gc .pl{display:inline-block;background:#22c55e;color:#06220f;font-weight:900;border-radius:10px;padding:6px 16px;font-size:14px}
+.gc.soon{border-style:dashed;opacity:.6;cursor:default}.gc.soon .pl{background:#475569;color:#cbd5e1}
+#gframe{position:fixed;inset:0;z-index:9100;background:#000}#gframe[hidden]{display:none}
+#gframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#gback{position:absolute;z-index:2;left:calc(10px + env(safe-area-inset-left,0px));top:calc(10px + env(safe-area-inset-top,0px));border:0;border-radius:12px;padding:8px 14px;font-weight:800;background:#0f172ae6;color:#fff;font-size:14px}
+#hubhome{position:fixed;z-index:9;left:calc(12px + env(safe-area-inset-left,0px));top:calc(72px + env(safe-area-inset-top,0px));border:0;border-radius:14px;padding:7px 12px;font-weight:800;font-size:13px;background:#0f172acc;color:#fff;cursor:pointer}
+#hubhome[hidden]{display:none}
+#dev,#devpw,#devedit,#devbar,#devbanner{z-index:9500!important}
+body.needlogin #hub{visibility:hidden}
+@media(max-width:520px){#hubg{gap:10px}.gc b{font-size:14px}}
+#toast{z-index:9600!important}
+body.inmenu>#hub,body.inmenu>#gframe,body.inmenu>#hubhome,body.inmenu>#toast{visibility:visible!important}
 :root{color-scheme:only light}body.low *,body.typing *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.low *{box-shadow:none!important}#lowg{display:block}#trsh{position:fixed;top:78px;left:10px;font-size:13px;background:rgba(40,28,6,.82);color:#ffe9a0;border:2px solid #ffd21f;border-radius:12px;padding:6px 14px;font:700 14px sans-serif;z-index:30;pointer-events:none;white-space:nowrap}#chestbtn{position:fixed;left:50%;bottom:34%;transform:translateX(-50%);z-index:40;background:linear-gradient(#ffd21f,#e08a00);color:#3a2300;border:3px solid #fff;border-radius:16px;padding:12px 22px;font:800 18px sans-serif;box-shadow:0 4px 14px #0008}.o4{--o:#e66bff;--o2:#6a0fa0}
 
 .bread,.apple,.carrot,.spray{position:absolute;inset:14%}
@@ -2221,9 +2249,9 @@ function lbBoard(){const now=Date.now();if(now-lbBT>1500||!lbBM){lbBT=now;let R;
   const sig=JSON.stringify([R.top.map(r=>[r.n,r.score]),R.pos,R.me.score]);
   if(sig!==lbSig&&(!lbBM||now-(lbBoard.t||0)>3000)){lbSig=sig;lbBoard.t=now;const m=new Mesh(),CR=[0xffe27a,0xe8e8f0,0xe0a070];
    lbText(m,'TOP PLAYERS',0,LBY[0],.065,0xffd95a,'c');
-   lbText(m,'POINTS = CREATURE POWER + BADGES',0,7.9,.028,0xd9c9a0,'c');
+   lbText(m,'POWER = YOUR 5 STRONGEST CREATURES',0,7.9,.028,0xd9c9a0,'c');
    R.top.forEach((r,i)=>{const y=LBY[i+1];lbText(m,'#'+(i+1),-3.05,y,.05,CR[i]||0xf5ecd0);lbText(m,lbName(r.n),-2.05,y,.05,i<3?0xffffff:0xf5ecd0);lbText(m,String(r.score),3.05,y,.05,0xffd95a,'r')});
-   lbText(m,'#'+R.pos,-3.05,LBY[6],.05,0xb8ffb0);lbText(m,lbName(R.me.n),-2.05,LBY[6],.05,0xb8ffb0);lbText(m,String(R.me.score),3.05,LBY[6],.05,0xb8ffb0,'r');
+   if(R.pos){lbText(m,'#'+R.pos,-3.05,LBY[6],.05,0xb8ffb0);lbText(m,lbName(R.me.n),-2.05,LBY[6],.05,0xb8ffb0);lbText(m,String(R.me.score),3.05,LBY[6],.05,0xb8ffb0,'r')}else lbText(m,'CATCH A CREATURE TO GET RANKED',0,LBY[6],.033,0xb8ffb0,'c');
    lbBM=m.vao()}}
  return lbBM}
 let plazaM=null;
@@ -2237,22 +2265,22 @@ function plazaClear(){const R=44;for(const c of beasts){if(c.boss||c.state!=='fr
 for(let i=pickups.length-1;i>=0;i--){const q=pickups[i];if(q&&Math.hypot(q.x-PLZ.x,q.z-PLZ.z)<20)pickups.splice(i,1)}
 plazaClear();setInterval(plazaClear,1000);
 /* ranking */
-const myScore=()=>{let s=0;try{for(const m of team)s+=(POWER[m.k]||1)*20+(+m.pow||0);s+=(Array.isArray(caught)?caught.length:Object.keys(caught||{}).length)*5}catch(e){}return Math.round(s+GYMB.length*100)};
+const myScore=()=>{try{return team.map(m=>+m.pow||0).sort((a,b)=>b-a).slice(0,5).reduce((x,y)=>x+y,0)}catch(e){return 0}};
 const h6=n=>(n>>>0).toString(16).padStart(6,'0'),escL=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const lbChip=a=>{const L=lookFrom(Array.isArray(a)?a:[]);return `<svg viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><rect x="5" y="15" width="14" height="12" rx="4" fill="#${h6(PAL[L.topC]||0x3f9b5a)}"/><circle cx="12" cy="9" r="6.5" fill="#${h6(SKINS[L.skin]||SKINS[0])}"/><path d="M5.5 8.5A6.5 6.5 0 0 1 18.5 8.5Q12 4.5 5.5 8.5Z" fill="#${h6(HAIRS[L.hairC]||HAIRS[0])}"/></svg>`};
 document.body.insertAdjacentHTML('beforeend','<div id="lbp" hidden><div class="lh"><b>🏆 Top Players</b><button id="lbx" aria-label="Close">✕</button></div><div id="lbl"></div><p id="lbn"></p></div>');
 let LBTOP=[],lbAt=0,lbOpen=false;window.__lb={set top(v){LBTOP=v}};
 const lbNear=()=>Math.hypot(P.x-PLZ.x,P.z-PLZ.bz)<24;
 let LBRANK=null;
-function lbRows(){const me=ACC.cur()||'You',sc=myScore(),mc=myCr();let rows=LBTOP.filter(r=>String(r.n).toLowerCase()!==me.toLowerCase()).map(r=>({n:r.n,score:r.score,cr:r.cr,bd:r.bd,me:0}));
- rows.push({n:me,score:sc,cr:mc,bd:GYMB.length,me:1});rows.sort((a,b)=>b.score-a.score);
- let pos=rows.findIndex(r=>r.me)+1;if(pos>10&&LBRANK)pos=LBRANK;else if(pos>=10&&LBRANK&&LBRANK>10)pos=LBRANK;
- return{top:rows.slice(0,5),pos,me:rows.find(r=>r.me)}}
+function lbRows(){const me=ACC.cur()||'You',sc=myScore(),mc=myCr();let rows=LBTOP.filter(r=>r.score>0&&String(r.n).toLowerCase()!==me.toLowerCase()).map(r=>({n:r.n,score:r.score,cr:r.cr,bd:r.bd,me:0}));
+ const mine={n:me,score:sc,cr:mc,bd:GYMB.length,me:1};if(sc>0)rows.push(mine);rows.sort((a,b)=>b.score-a.score);
+ let pos=sc>0?rows.findIndex(r=>r.me)+1:0;if(sc>0&&pos>=10&&LBRANK&&LBRANK>10)pos=LBRANK;
+ return{top:rows.slice(0,5),pos,me:mine}}
 function lbHTML(){const R=lbRows(),row=(r,i)=>`<div class="lr${r.me?' me':''}"><span class="lk">#${i}</span><span class="ln">${escL(r.n)}<small>${r.cr!=null?'🐾'+r.cr:''} ${r.bd?'🏅'+r.bd:''}</small></span><span class="ls">⚡${r.score}</span></div>`;
- return '<div class="lbb"><h4>Top Players</h4>'+R.top.map((r,i)=>row(r,i+1)).join('')+'<div class="lsep">· · ·</div>'+row(R.me,R.pos)+'</div>'}
+ return '<div class="lbb"><h4>Top Players</h4>'+R.top.map((r,i)=>row(r,i+1)).join('')+'<div class="lsep">· · ·</div>'+(R.pos?row(R.me,R.pos):'<div class="lsep">Catch a creature to get ranked</div>')+'</div>'}
 function lbRender(){$('lbl').innerHTML=lbHTML();
- $('lbn').textContent=(ACC.host()?'⚡ = total creature power (creatures + level + badges). Updates every 30 s.':'Online rankings appear when the internet server is connected.')}
-const myCr=()=>{try{return Array.isArray(caught)?caught.length:Object.keys(caught||{}).length}catch(e){return 0}};
+ $('lbn').textContent=(ACC.host()?'⚡ = power of your 5 strongest creatures. Players with no creatures are not ranked. Updates every 30 s.':'Online rankings appear when the internet server is connected.')}
+const myCr=()=>{try{return team.length}catch(e){return 0}};
 function lotArr(){try{return lookArr(myLook)}catch(e){return[]}}
 async function lbFetch(){lbAt=Date.now();if(!ACC.host())return;try{const r=await acctApi('top',{name:ACC.cur()});if(r&&r.ok&&Array.isArray(r.top)){LBTOP=r.top;LBRANK=r.rank||null}}catch(e){}if(!$('lbp').hidden)lbRender()}
 setInterval(()=>{if(!MP.menu&&lbNear()&&Date.now()-lbAt>30000)lbFetch();const show=!MP.menu&&!inside&&lbOpen;if(show===$('lbp').hidden){$('lbp').hidden=!show;if(show)lbRender()}
@@ -2678,6 +2706,27 @@ if(devIsAdmin()&&!lsGet('su_bar_hidden'))devBar(true);
 devLock();setTimeout(devSync,1500);setInterval(devSync,DEV.pollMs);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)devSync()});addEventListener('online',devSync);
 if(Object.keys(TE).length)setTimeout(teApply,400);
+/* ---------- Games hub: a Roblox-style home screen. Add more games by dropping a .html file into assets/games and listing it in games/games.json ---------- */
+const GAMES=[{id:'valley',title:'Valley Creature Collector',sub:'Catch creatures, beat bosses, play with friends online.',color:'linear-gradient(135deg,#2f9d57,#1b6a8f)',self:true}];
+document.body.insertAdjacentHTML('beforeend','<div id="hub" hidden><div class="hbar"><div class="hl"><b>🎮 Games</b></div><div class="hr"><span id="hubu"></span><button id="hubdev" title="Tap twice">🛠 Developer Mode</button></div></div><div class="hbody"><h3>Pick a game</h3><div id="hubg"></div></div></div><div id="gframe" hidden><button id="gback">✕ Back to Games</button><iframe id="gf" allow="autoplay; fullscreen; microphone"></iframe></div><button id="hubhome" hidden>🏠 Games</button>');
+const hubEsc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function hubDraw(){const g=$('hubg');g.innerHTML='';const list=GAMES.slice();let n=list.length;while(n%2||n<4){list.push({soon:1,title:'Your game here',sub:'Coming soon',icon:'➕'});n++}
+ list.forEach(x=>{const b=document.createElement('button');b.className='gc'+(x.soon?' soon':'');
+  const th=x.self&&window.__LOGO?'<img alt="" src="'+window.__LOGO+'">':hubEsc(x.icon||'🎮');
+  b.innerHTML='<div class="th" style="background:'+(x.color||'linear-gradient(135deg,#334155,#1e293b)')+'">'+th+'</div><div class="tx"><b>'+hubEsc(x.title)+'</b><small>'+hubEsc(x.sub||'')+'</small><span class="pl">'+(x.soon?'Soon':'▶ Play')+'</span></div>';
+  if(!x.soon)b.onclick=()=>hubPlay(x);g.appendChild(b)})}
+function hubShow(){$('hubu').textContent='👤 '+(ACC.cur()||'');$('hub').hidden=false;$('hubhome').hidden=true;hubDraw()}
+function hubPlay(x){try{sfx('pick')}catch(e){}
+ if(x.self){$('hub').hidden=true;hubHomeUpd();return}
+ $('gf').src='games/'+x.file;$('gframe').hidden=false}
+$('gback').onclick=()=>{$('gframe').hidden=true;$('gf').src='about:blank'};
+$('hubdev').onclick=()=>$('creator').click();
+$('hubhome').onclick=()=>hubShow();
+function hubHomeUpd(){$('hubhome').hidden=!($('hub').hidden&&document.body.classList.contains('inmenu'))}
+setInterval(hubHomeUpd,400);
+fetch('games/games.json').then(r=>r.ok?r.json():[]).then(a=>{if(Array.isArray(a))for(const x of a)if(x&&typeof x.file==='string'&&/^[\w.\-]+\.html?$/.test(x.file)&&typeof x.title==='string')GAMES.push({id:x.id||x.file,title:x.title.slice(0,40),sub:String(x.sub||'').slice(0,90),icon:x.icon||'🎮',file:x.file,color:x.color});if(!$('hub').hidden)hubDraw()}).catch(()=>{});
+let noHub=false;try{noHub=!!localStorage.getItem('su-nohub')}catch(e){}
+if(!document.body.classList.contains('needlogin')&&!noHub)hubShow();
 
 const FOODS={apple:{heal:.25,price:8},carrot:{heal:.2,price:6},bread:{heal:.45,price:14}};
 const MEDS={potion:{price:POTION1,pack:5,packPrice:POTION5,use:'Fully restores a sick creature’s health'},spray:{price:40,pack:3,packPrice:110,use:'Wakes a fainted creature with half health'}};
