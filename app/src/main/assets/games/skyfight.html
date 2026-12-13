@@ -184,6 +184,17 @@ sea.material.normalMap=waves;sea.material.needsUpdate=true;
 let au,eng,noiseBuf;
 function burst(len,freq,vol,loop){const s=au.createBufferSource(),f=au.createBiquadFilter(),v=au.createGain();s.buffer=noiseBuf;s.loop=loop;f.type='lowpass';f.frequency.value=freq;v.gain.value=vol;s.connect(f);f.connect(v);v.connect(au.destination);s.start();if(!loop){v.gain.exponentialRampToValueAtTime(.001,au.currentTime+len);s.stop(au.currentTime+len)}return{f,v}}
 function audio(){try{if(!au){au=new AudioContext();noiseBuf=au.createBuffer(1,au.sampleRate*2,au.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=R()*2-1;eng=burst(0,300,0,true)}au.resume()}catch(e){au=null}}
+/* auto-rotate like the other games: landscape while flying, free rotation in menus */
+function setLandscape(on){
+ try{
+  const h=(window.GtiHost&&GtiHost.orient)?GtiHost:(parent!==window&&parent.GtiHost&&parent.GtiHost.orient?parent.GtiHost:null);
+  if(h){h.orient(on?1:0);return}
+  if(screen.orientation&&screen.orientation.lock){
+   if(on){const f=document.documentElement;(f.requestFullscreen?f.requestFullscreen():Promise.resolve()).catch(()=>{}).then(()=>screen.orientation.lock('landscape')).catch(()=>{})}
+   else{try{screen.orientation.unlock()}catch(e){}}
+  }
+ }catch(e){}
+}
 /* ===== match state ===== */
 let me,foes=[],shots=[],fx=[],on=false,hp=100,ammo=8,lock=0,target=null,cool=0,mcool=0,keys={},stick={x:0,y:0},editing=false,sel=null;
 let myKey='me',myName='Pilot',kills=0,deaths=0,lastBy=null,matchEnd=0,sendAt=0,pendingHost=0,got=false,p0=null;
@@ -196,7 +207,7 @@ const wsBase=()=>(location.protocol==='https:'?'wss://':'ws://')+location.host;
 function readName(){const v=($('name').value||'').trim().slice(0,12)||'Pilot';myName=v;try{localStorage.setItem('skyfight-name',v)}catch(e){}return v}
 try{$('name').value=localStorage.getItem('skyfight-name')||''}catch(e){}
 function setMsg(t){$('msg').textContent=t}
-function show(name){for(const s of document.querySelectorAll('#menu .scr'))s.hidden=s.id!=='scr-'+name;$('menu').hidden=!name;$('gear').hidden=!!name;$('quit').hidden=!!name||!(NET.role||on);if(name==='lobby')renderLobby()}
+function show(name){for(const s of document.querySelectorAll('#menu .scr'))s.hidden=s.id!=='scr-'+name;$('menu').hidden=!name;setLandscape(!name);$('gear').hidden=!!name;$('quit').hidden=!!name||!(NET.role||on);if(name==='lobby')renderLobby()}
 function ensureMe(){if(!me){me=jet(0x8d99a6);me.spd=140}me.visible=false}
 function clearFoes(){for(const f of foes)scene.remove(f.m);foes=[]}
 function clearShots(){for(const s of shots)scene.remove(s.m);shots=[]}
@@ -413,7 +424,7 @@ addEventListener('deviceorientation',e=>{if(e.beta==null||e.gamma==null)return;g
  const pit=land?e.gamma:e.beta,rol=land?e.beta:e.gamma;
  if(!tcal){tb=pit;tg=rol;tcal=true}
  const dz=v=>Math.abs(v)<4?0:v,clamp=v=>Math.max(-1,Math.min(1,v));
- stick={x:clamp((dz(rol-tg))/25),y:clamp((dz(pit-tb))/25)*inv};
+ stick={x:-clamp((dz(rol-tg))/25),y:clamp((dz(pit-tb))/25)*inv};
 });
 function screen_o(){return window.screen.orientation?window.screen.orientation.angle:window.orientation}
 showMode();
