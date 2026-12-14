@@ -101,6 +101,7 @@ tr.me td{color:var(--gold);font-weight:700}
    <div class="seg"><button id="modeTilt">Tilt phone</button><button id="modeStick">Joystick</button></div>
    <p class="note">Tilt mode needs no joystick. Push the top of the phone away to climb, tilt left or right to turn.</p>
    <button id="inv" class="ghost"></button>
+   <button id="aimTog" class="ghost"></button>
   </div>
   <div class="grp"><h3>Buttons on screen</h3>
    <p class="note">Move, resize or reset FIRE, MSL, BOOST, SLOW, SCOPE and the eye button.</p>
@@ -409,7 +410,7 @@ try{const s=localStorage.getItem('skyfight-mode');mode=s||(isTouch?'tilt':'stick
 function showMode(){
  document.body.classList.toggle('tilt',mode==='tilt');
  $('modeTilt').classList.toggle('on',mode==='tilt');$('modeStick').classList.toggle('on',mode!=='tilt');
- $('inv').textContent='Up/down tilt: '+(inv>0?'normal (push top away to climb)':'inverted');
+ $('inv').textContent='Pitch: '+(inv>0?'Standard':'Inverted');
  try{localStorage.setItem('skyfight-mode',mode);localStorage.setItem('skyfight-inv',String(inv))}catch(e){}
 }
 function noTilt(){mode='stick';stick={x:0,y:0};showMode();setMsg('Tilt is not available on this device. Using the joystick.')}
@@ -418,16 +419,24 @@ function setMode(m){mode=m;stick={x:0,y:0};tcal=false;showMode();if(mode==='tilt
 $('modeTilt').onclick=()=>setMode('tilt');
 $('modeStick').onclick=()=>setMode('stick');
 $('inv').onclick=()=>{inv=-inv;tcal=false;showMode()};
-let tb=0,tg=0,tcal=false;
-addEventListener('deviceorientation',e=>{if(e.beta==null||e.gamma==null)return;got=true;if(mode!=='tilt'||!on||editing)return;
+let tb=0,tg=0,ta=0,tcal=false,yawIn=0;
+addEventListener('deviceorientation',e=>{if(e.beta==null||e.gamma==null)return;got=true;
+ if(mode!=='tilt'||!on||editing){yawIn=0;return}
  const land=Math.abs(screen_o()||0)===90;
  const pit=land?e.gamma:e.beta,rol=land?e.beta:e.gamma;
- if(!tcal){tb=pit;tg=rol;tcal=true}
+ if(!tcal){tb=pit;tg=rol;ta=e.alpha||0;tcal=true}
  const dz=v=>Math.abs(v)<4?0:v,clamp=v=>Math.max(-1,Math.min(1,v));
  stick={x:-clamp((dz(rol-tg))/25),y:clamp((dz(pit-tb))/25)*inv};
+ const flat=Math.abs(e.beta)<40&&Math.abs(e.gamma)<40;
+ const d=((e.alpha||0)-ta+540)%360-180;
+ yawIn=flat&&Math.abs(d)>5?clamp(-d/30):0;
 });
 function screen_o(){return window.screen.orientation?window.screen.orientation.angle:window.orientation}
 showMode();
+let autoAim=true;try{autoAim=localStorage.getItem('skyfight-aim')!=='0'}catch(e){}
+function showAim(){$('aimTog').textContent='Auto-aim lock: '+(autoAim?'on':'off');try{localStorage.setItem('skyfight-aim',autoAim?'1':'0')}catch(e){}}
+$('aimTog').onclick=()=>{autoAim=!autoAim;showAim()};
+showAim();
 
 /* ===== input ===== */
 addEventListener('keydown',e=>{if(e.code==='KeyV'){if(!e.repeat)keys.KeyV=!keys.KeyV}else keys[e.code]=1;if(on)e.preventDefault()});
@@ -448,7 +457,7 @@ function ring(x,y,r){h.beginPath();h.arc(x,y,r,0,7);h.stroke()}
 function step(dt){
 const pitch=((keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0))+stick.y,roll=((keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0))-stick.x;
 const slow=keys.KeyZ?.45:1;
-if(mode==='tilt'&&got){const e=new THREE.Euler().setFromQuaternion(me.quaternion,'YXZ'),k=Math.min(1,dt*3*slow);e.x+=(stick.y*.8-e.x)*k;e.z+=(-stick.x*.9-e.z)*k;e.y-=stick.x*.8*slow*dt;me.quaternion.setFromEuler(e)}
+if(mode==='tilt'&&got){const e=new THREE.Euler().setFromQuaternion(me.quaternion,'YXZ'),k=Math.min(1,dt*3*slow);e.x+=(stick.y*.8-e.x)*k;e.z+=(-stick.x*.9-e.z)*k;e.y-=(stick.x*.8*slow+yawIn*1.2*slow)*dt;me.quaternion.setFromEuler(e)}
 else{me.rotateX(pitch*1.1*slow*dt);me.rotateZ(roll*2.2*slow*dt);const right=V(1,0,0).applyQuaternion(me.quaternion);me.rotateOnWorldAxis(V(0,1,0),right.y*.7*dt)}
 const want=keys.ShiftLeft?210:keys.ControlLeft?90:140;me.spd=Math.max(55,me.spd+((want-me.spd)*.5-fwd(me).y*40)*dt);
 if(me.spd<75)me.rotateOnWorldAxis(V(0,0,0).crossVectors(fwd(me),V(0,-1,0)).normalize(),.5*dt);
@@ -458,6 +467,16 @@ cool-=dt;mcool-=dt;
 if(keys.Space&&cool<0){shoot(me,true);cool=.08;if(au)burst(.07,1800,.18)}
 target=null;let best=.97;for(const f of foes){const d=f.m.position.clone().sub(me.position),a=d.clone().normalize().dot(fwd(me));if(a>best&&d.length()<2800){best=a;target=f}}
 lock=target?Math.min(1,lock+dt/1.2):0;
+if(autoAim&&target&&!editing){
+ const dir=target.m.position.clone().sub(me.position),dist=dir.length();dir.normalize();
+ const f=fwd(me),ang=Math.acos(Math.max(-1,Math.min(1,f.dot(dir))));
+ if(ang<.2&&dist<1500){
+  const dq=new THREE.Quaternion().setFromUnitVectors(f,dir);
+  const part=new THREE.Quaternion().slerp(dq,Math.min(1,2.2*dt));
+  me.quaternion.premultiply(part);
+  if(ang<.04&&dist<1200&&cool<0){shoot(me,true);cool=.1;if(au)burst(.07,1800,.18)}
+ }
+}
 if(keys.KeyF&&mcool<0&&ammo>0&&lock>=1){shoot(me,true,target);ammo--;mcool=1}
 if(!NET.role)for(const f of foes){const m=f.m,d=me.position.clone().sub(m.position),dist=d.length();
  const goal=d.normalize();if(dist<350)goal.negate();
@@ -490,8 +509,8 @@ else{const a=screen(me.position.clone().addScaledVector(fwd(me),800));if(a){ring
 const F=fwd(me),rt=V(1,0,0).applyQuaternion(me.quaternion),up=V(0,1,0).applyQuaternion(me.quaternion),deg=Math.asin(Math.max(-1,Math.min(1,F.y)))*57.3;
 if(!z){h.save();h.translate(x,y);h.rotate(Math.atan2(rt.y,up.y));h.globalAlpha=.6;for(let a=-60;a<=60;a+=15){const yy=(deg-a)*H/110;if(Math.abs(yy)<H*.25){const w=a?45:110;h.beginPath();h.moveTo(-w-30,yy);h.lineTo(-30,yy);h.moveTo(30,yy);h.lineTo(w+30,yy);h.stroke();h.fillText(a,w+36,yy+4)}}h.restore()}
 if(me.spd<75)h.fillText('STALL',x-20,y+60);
-const rx=W-64,ry=112,fl=Math.hypot(F.x,F.z)||1,ux=F.x/fl,uz=F.z/fl;h.save();h.fillStyle='#06182caa';h.beginPath();h.arc(rx,ry,54,0,7);h.fill();ring(rx,ry,54);ring(rx,ry,27);h.fillStyle='#fff';h.beginPath();h.moveTo(rx,ry-7);h.lineTo(rx+5,ry+5);h.lineTo(rx-5,ry+5);h.fill();
-h.fillStyle='#ff4a3d';for(const f of foes){const dx=f.m.position.x-me.position.x,dz=f.m.position.z-me.position.z;let a=dz*ux-dx*uz,b=dx*ux+dz*uz;const s=Math.min(50/(Math.hypot(a,b)||1),50/3000);h.beginPath();h.arc(rx+a*s,ry-b*s,5,0,7);h.fill()}h.restore();
+const rx=W-46,ry=92,fl=Math.hypot(F.x,F.z)||1,ux=F.x/fl,uz=F.z/fl;h.save();h.fillStyle='#06182caa';h.beginPath();h.arc(rx,ry,34,0,7);h.fill();ring(rx,ry,34);ring(rx,ry,17);h.fillStyle='#fff';h.beginPath();h.moveTo(rx,ry-7);h.lineTo(rx+5,ry+5);h.lineTo(rx-5,ry+5);h.fill();
+h.fillStyle='#ff4a3d';for(const f of foes){const dx=f.m.position.x-me.position.x,dz=f.m.position.z-me.position.z;let a=dz*ux-dx*uz,b=dx*ux+dz*uz;const s=Math.min(34/(Math.hypot(a,b)||1),34/2200);h.beginPath();h.arc(rx+a*s,ry-b*s,3.5,0,7);h.fill()}h.restore();
 for(const f of foes){const s=screen(f.m.position),d=f.m.position.distanceTo(me.position);if(s){h.strokeStyle=f==target&&lock>=1?'#ff5544':'#8fffd0';h.strokeRect(s[0]-16,s[1]-16,32,32);h.fillText((f.name?f.name+' ':'')+Math.round(d)+' m',s[0]-16,s[1]+30);
 if(f==target){const lead=screen(f.m.position.clone().addScaledVector(fwd(f.m),105*d/1400));if(lead)ring(lead[0],lead[1],6);if(lock>=1)h.fillText('LOCK',s[0]-16,s[1]-22)}}
 else{const l=f.m.position.clone().applyMatrix4(cam.matrixWorldInverse),a=Math.atan2(-l.y,l.x),r=Math.min(W,H)*.36;h.save();h.translate(x+Math.cos(a)*r,y+Math.sin(a)*r);h.rotate(a);h.fillStyle='#ff4a3d';h.beginPath();h.moveTo(14,0);h.lineTo(-8,9);h.lineTo(-8,-9);h.fill();h.restore()}}}
@@ -512,6 +531,7 @@ ren.setAnimationLoop(t=>{
  sky.position.copy(cam.position);sea.position.set(cam.position.x,0,cam.position.z);
  for(const e of fx){e.t-=dt;e.m.position.addScaledVector(e.v,dt);e.m.material.opacity=Math.max(0,e.t);if(e.t<=0)scene.remove(e.m)}fx=fx.filter(e=>e.t>0);
  ren.render(scene,cam);draw();
+ if(on&&autoAim&&target&&!editing){h.fillStyle='#ff5544';h.font='700 14px Chakra Petch,sans-serif';h.fillText(lock>=1?'AUTO-LOCK':'AIM',W/2-30,H/2+58)}
  if(on&&back){h.fillStyle='#ffd24a';h.font='700 15px Chakra Petch,sans-serif';h.fillText('REAR VIEW · tap 👁 to return',W/2-110,28)}
  if(on){const left=matchEnd?Math.max(0,Math.ceil((matchEnd-Date.now())/1000)):0;
   $('info').textContent=`Hull ${Math.max(0,Math.round(hp))}%\nSpeed ${Math.round(me.spd*3.6)} km/h\nAltitude ${Math.round(me.position.y)} m\nMissiles ${ammo}\nKills ${kills}   Deaths ${deaths}`+(matchEnd?`\nTime left ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`:`\nEnemies ${foes.length}`)+(NET.role?'\nOnline · '+(NET.role==='host'?'hosting':'joined'):'')}
