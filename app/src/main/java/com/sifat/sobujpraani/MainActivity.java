@@ -179,29 +179,35 @@ public class MainActivity extends Activity {
     }
 
     private void handleMic(PermissionRequest request) {
-        boolean wantsAudio = false;
+        ArrayList<String> need = new ArrayList<>();
         for (String r : request.getResources()) {
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsAudio = true;
+            String p = permFor(r);
+            if (p != null && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED && !need.contains(p)) need.add(p);
         }
-        if (!wantsAudio) {
-            request.deny();
+        if (need.isEmpty()) {
+            grantAllowed(request);
             return;
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            grantAudio(request);
-        } else {
-            if (pendingMic != null) pendingMic.deny();
-            pendingMic = request;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-        }
+        if (pendingMic != null) pendingMic.deny();
+        pendingMic = request;
+        requestPermissions(need.toArray(new String[0]), REQ_MIC);
     }
 
-    private void grantAudio(PermissionRequest request) {
+    /* microphone and camera requests from the games (camera = the phone's back camera in VR mode) */
+    private static String permFor(String resource) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return Manifest.permission.RECORD_AUDIO;
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return Manifest.permission.CAMERA;
+        return null;
+    }
+
+    private void grantAllowed(PermissionRequest request) {
         ArrayList<String> ok = new ArrayList<>();
         for (String r : request.getResources()) {
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) ok.add(r);
+            String p = permFor(r);
+            if (p != null && checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) ok.add(r);
         }
-        request.grant(ok.toArray(new String[0]));
+        if (ok.isEmpty()) request.deny();
+        else request.grant(ok.toArray(new String[0]));
     }
 
     @Override
@@ -210,8 +216,7 @@ public class MainActivity extends Activity {
         if (code != REQ_MIC || pendingMic == null) return;
         PermissionRequest r = pendingMic;
         pendingMic = null;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantAudio(r);
-        else r.deny();
+        grantAllowed(r);
     }
 
     @Override
