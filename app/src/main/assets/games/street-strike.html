@@ -445,7 +445,8 @@ function loadPistol(){
   const a=GLBX.parse(GLBX.b64(window.PISTOL_B64));
   const gun=a.root.getObjectByName('BPpistol')||a.root;
   GLBX.fit(gun,a.root,0.4);
-  pistolRoot.add(a.root);pistolFx=a;a.setTime(0);
+  const wrap=new THREE.Group();wrap.rotation.y=Math.PI;wrap.add(a.root);   // model points toward +z; flip so the barrel faces forward
+  pistolRoot.add(wrap);pistolFx=a;a.setTime(0);
  }catch(e){console.error('pistol model failed',e)}
 }
 function applyWeapon(){
@@ -860,7 +861,7 @@ function pvShow(kind){
  if(kind==='pistol'&&window.PISTOL_B64){
   try{
    if(!pvA){pvA=GLBX.parse(GLBX.b64(window.PISTOL_B64));const gun=pvA.root.getObjectByName('BPpistol')||pvA.root;GLBX.fit(gun,pvA.root,0.9)}
-   pvA.setTime(0);pvHolder.add(pvA.root);return;
+   pvA.setTime(0);const pw=new THREE.Group();pw.rotation.y=Math.PI;pw.add(pvA.root);pvHolder.add(pw);return;
   }catch(e){console.error(e)}
  }
  const g=new THREE.Group();buildProcParts(g);g.scale.set(1,1,WEAPONS[kind]&&WEAPONS[kind].len||1);
