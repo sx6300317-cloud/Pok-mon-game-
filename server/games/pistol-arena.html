@@ -522,6 +522,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  if(playing&&$('pause').classList.contains('hide'))update(dt);
  if(ONLINE&&!playing&&diedRound&&!$('lobby').classList.contains('hide'))spectate();
  if(ONLINE)netTick(dt);
+ if(ONLINE)rosterTick(dt);
  if(ONLINE&&!playing&&!$('lobby').classList.contains('hide')&&!diedRound){R.clear();return}
  R.clear();R.render(scene,cam);if(cw&&playing){R.clearDepth();R.render(vScene,vCam)}}
 /* ---------- touch controls ---------- */
@@ -556,7 +557,7 @@ $('mv').onclick=async()=>{VR=true;await startVR();$('ms').classList.add('hide');
 
 /* ---------- online: same relay server as Street Strike (the host routes every message) ---------- */
 let ONLINE=false,netT=0;
-const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me'},remotes=new Map();
+const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me',code:0,roster:null,rosterAt:0},remotes=new Map();
 const nsend=(w,o)=>{if(w&&w.readyState===1)w.send(JSON.stringify(o))};
 const setNet=t=>{const e=$('net');if(e)e.textContent=t};
 function nAll(d){if(!NET.sock)return;if(NET.role==='host'){for(const [,id] of NET.peers)nsend(NET.sock,{t:'to',fl:1,id,d})}else if(NET.joined)nsend(NET.sock,{t:'toHost',fl:1,d})}
@@ -572,6 +573,7 @@ function nHandle(d,src){
     case 's':upRemote(src,d);break;
     case 'hit':if(d.to===NET.key)takeHit(d.dmg,d.by);break;
     case 'kill':if(d.to===NET.key&&G){G.score+=100;hud();banner('KILL');sfx.kill()}break;
+    case 'roster':if(NET.role==='join'){NET.roster=d.list||[];NET.rosterAt=performance.now();NET.code=d.code;}break;
     case 'died':{const r=remotes.get(src);if(r){r.al=false;r.g.visible=false;r.st='dead'}lobbyFeed.unshift((d.n||(r&&r.name)||'Player')+' eliminated'+(d.by?' by '+d.by:''));lobbyFeed=lobbyFeed.slice(0,4);lobbyRefresh();break}
   }
 }
@@ -629,10 +631,16 @@ function showLobby(on){
 }
 function enterLobby(msg){NET.online=true;ONLINE=true;connStatus(msg);$('lbStart').disabled=false;showLobby(true);lobbyRefresh()}
 function leaveOnline(msg){closeNet();ONLINE=false;diedRound=false;playing=false;showLobby(false);$('hud').classList.add('hide');$('menu').classList.remove('hide');setNet(msg||'Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.')}
-let hostTries=0;
+let hostTries=0,rosterT=0;
+function rosterTick(dt){
+ if(!ONLINE||NET.role!=='host'||!NET.sock)return;rosterT-=dt;if(rosterT>0)return;rosterT=.5;
+ const list=[{key:'h',name:(($('nm').value.trim())||'Host'),st:playing?'play':(diedRound?'dead':'lobby'),kl:G?Math.round(G.score/100):0}];
+ remotes.forEach(r=>list.push({key:r.key,name:r.name||'Player',st:r.st||'lobby',kl:r.kl||0}));
+ nAll({k:'roster',code:NET.code,list});
+}
 const connStatus=t=>{const e=$('lbConn');if(e)e.textContent=t;setNet(t)};
 function hostRoom(){
- closeNet();const s=NET.sess;hostTries=0;
+ closeNet();const s=NET.sess;hostTries=0;NET.code=1000+Math.floor(Math.random()*9000);NET.roster=null;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
  connStatus('Starting your room…');
  let addr;
@@ -685,8 +693,12 @@ function specTarget(){
 function spectate(){const t=specTarget();if(!t)return;const g=t.g,yaw=g.rotation.y-Math.PI,fx=-Math.sin(yaw),fz=-Math.cos(yaw);
  cam.position.set(g.position.x-fx*2.6,2.3,g.position.z-fz*2.6);cam.lookAt(g.position.x,1.4,g.position.z)}
 function lobbyRefresh(){
- const rows=[{key:'me',name:PN||'You',st:playing?'play':(diedRound?'dead':'lobby'),kl:G?Math.round(G.score/100):0,me:true}];
- remotes.forEach(r=>rows.push({key:r.key,name:r.name||'Player',st:r.st||'lobby',kl:r.kl||0}));
+ const me={key:NET.key,name:(($('nm').value.trim())||'You'),st:playing?'play':(diedRound?'dead':'lobby'),kl:G?Math.round(G.score/100):0,me:true};
+ const fresh=NET.role==='join'&&NET.roster&&performance.now()-NET.rosterAt<2500;
+ let rows=[];
+ if(fresh)rows=NET.roster.filter(r=>r.key!==me.key).map(r=>Object.assign({},r));
+ else remotes.forEach(r=>rows.push({key:r.key,name:r.name||'Player',st:r.st||'lobby',kl:r.kl||0}));
+ rows.unshift(me);
  const box=$('lbl');box.textContent='';
  for(const r of rows){
   const row=document.createElement('div');row.className='lr'+(r.key===specKey?' sel':'');
@@ -697,14 +709,14 @@ function lobbyRefresh(){
   if(!r.me&&r.st==='play')row.onclick=()=>{specKey=r.key;lobbyRefresh()};
   box.appendChild(row);
  }
- $('lbCnt').textContent=rows.length+' PLAYERS';
- if(!$('lbStart').disabled&&lobbyFeed.length)$('lbs').textContent=lobbyFeed[0];
+ $('lbCnt').textContent=rows.length+' PLAYERS'+(NET.code?' · ROOM '+NET.code:'');
  const t=diedRound?specTarget():null;
  $('lbWatch').textContent=t?'WATCHING · '+t.name:'NOBODY IS PLAYING YET';
- const alive=[...remotes.values()].filter(r=>r.al);
+ const alive=rows.filter(r=>!r.me&&r.st==='play');
  const win=$('lbWin');
- if(diedRound&&!playing&&alive.length===1){win.textContent='WINNER · '+alive[0].name;win.classList.remove('hide')}
+ if(diedRound&&!playing&&alive.length===1&&me.st!=='play'){win.textContent='WINNER · '+alive[0].name;win.classList.remove('hide')}
  else win.classList.add('hide');
+ if(!$('lbStart').disabled&&lobbyFeed.length)$('lbs').textContent=lobbyFeed[0];
 }
 setInterval(()=>{if(!$('lobby').classList.contains('hide'))lobbyRefresh()},500);
 $('lbStart').onclick=()=>{if(!NET.online)return;let n=5;$('lbStart').disabled=true;$('lbs').textContent='Starting in '+n;
