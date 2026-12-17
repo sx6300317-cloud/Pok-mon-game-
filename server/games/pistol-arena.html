@@ -86,6 +86,7 @@ body.touch .br{bottom:auto;top:2vmin;right:3vmin;font-size:4vmin}
   <div class="lbSub"><div><small class="lbK">PISTOL ARENA</small><h1 class="lbT">LOBBY</h1></div><span id="lbCnt" class="pill">1 PLAYERS</span></div>
   <div class="lbSub"><b>PLAYERS</b><small>Tap a playing name to watch</small></div>
   <div id="lbl"></div>
+  <small id="lbConn" class="lbNote"></small>
   <small id="lbs" class="lbNote">Press PLAY when you are ready.</small>
   <div class="btns"><button class="b play" id="lbStart">PLAY</button><button class="b or sm" id="lbMenu">Menu</button></div>
  </div>
@@ -626,44 +627,54 @@ function showLobby(on){
  if(on){setArenaVisible(false);$('lobby').classList.remove('hide');$('menu').classList.add('hide');$('lbRight').classList.toggle('hide',!diedRound);lobbyRefresh()}
  else $('lobby').classList.add('hide');
 }
-function enterLobby(msg){NET.online=true;ONLINE=true;setNet(msg);showLobby(true)}
-function leaveOnline(msg){closeNet();ONLINE=false;diedRound=false;playing=false;showLobby(false);$('hud').classList.add('hide');$('menu').classList.remove('hide');setNet(msg||'Solo: press Play. Online: press Online.')}
+function enterLobby(msg){NET.online=true;ONLINE=true;connStatus(msg);$('lbStart').disabled=false;showLobby(true);lobbyRefresh()}
+function leaveOnline(msg){closeNet();ONLINE=false;diedRound=false;playing=false;showLobby(false);$('hud').classList.add('hide');$('menu').classList.remove('hide');setNet(msg||'Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.')}
 let hostTries=0;
-function hostRoom(addr){const s=++NET.sess;hostTries=0;try{if(NET.sock)NET.sock.close()}catch(e){}NET.sock=null;NET.peers.clear();
- if(BRX){try{BRX.start()}catch(e){}addr='127.0.0.1:8080'}else addr=addr||ownAddr();
- if(!addr){setNet('Type this phone\'s server address first');return}
- setNet('Opening your room…');onlineSock(addr,'host',s)}
-function joinRoom(){
- closeNet();const sess=NET.sess;setNet('Looking for a host room on this network…');
- if(!BRX){const a=ownAddr();if(!a){setNet('Type the host phone\'s address first, e.g. 192.168.43.1:8080');return}onlineSock(a,'join',sess);return}
- let tries=0;
- const scan=()=>{if(sess!==NET.sess)return;BRX.find(found=>{if(sess!==NET.sess)return;
+const connStatus=t=>{const e=$('lbConn');if(e)e.textContent=t;setNet(t)};
+function hostRoom(){
+ closeNet();const s=NET.sess;hostTries=0;
+ showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
+ connStatus('Starting your room…');
+ let addr;
+ if(BRX){addr='127.0.0.1:8080';try{BRX.start()}catch(e){}}
+ else addr=ownAddr();
+ if(!addr){connStatus('Type this phone\'s server address in the menu first');return}
+ onlineSock(addr,'host',s)}
+function searchHost(sess){
+ if(sess!==NET.sess)return;
+ connStatus('Searching for the host room on this network…');
+ if(!BRX){const a=ownAddr();if(!a){connStatus('Type the host phone\'s address in the menu first');return}onlineSock(a,'join',sess);return}
+ BRX.find(found=>{if(sess!==NET.sess)return;
    const list=(found||[]).map(hostAddr).filter(Boolean);
    if(list.length){onlineSock(list[0],'join',sess);return}
-   if(++tries<3)setTimeout(scan,1200);else setNet('No host room found. Ask the hotspot phone to press Host room, then press Join room again.')})};
- scan();
-}
+   connStatus('No host room yet. Ask the hotspot phone to press Host room. Still searching…');
+   setTimeout(()=>searchHost(sess),2000)})}
+function joinRoom(){
+ closeNet();const sess=NET.sess;
+ showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
+ searchHost(sess)}
 function onlineSock(addr,role,sess){
  const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
  w.onopen=()=>nsend(w,{t:role,fl:1});
  w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
   if(role==='host'){
-   if(m.t==='hosting'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Other players press Join room.')}
+   if(m.t==='hosting'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Press PLAY when everyone is ready.')}
    else if(m.t==='peer'){NET.peers.set(String(m.id),m.id);lobbyRefresh()}
    else if(m.t==='from')nFrom(m.id,m.d);
    else if(m.t==='gone'){const k=String(m.id);NET.peers.delete(k);dropRemote(k);lobbyRefresh()}
   }else{
-   if(m.t==='waiting'){NET.sess++;try{w.close()}catch(e){}NET.sock=null;setNet('No host room here yet. Ask the hotspot phone to press Host room, then press Join room.')}
-   else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Press PLAY when ready.')}
+   if(m.t==='waiting'){NET.sess++;try{w.close()}catch(e){}NET.sock=null;connStatus('No host room yet. Ask the hotspot phone to press Host room. Still searching…');const s2=NET.sess;setTimeout(()=>searchHost(s2),2000)}
+   else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Waiting for the host to press PLAY.')}
    else if(m.t==='from')nHandle(m.d,m.d.src||'h');
    else if(m.t==='hostgone')leaveOnline('The host left the room.');
   }};
  w.onclose=()=>{if(sess!==NET.sess)return;
   if(NET.online){leaveOnline('Lost connection to the room.');return}
   if(role==='host'){
-   if(BRX&&hostTries++<8){setTimeout(()=>{if(sess===NET.sess)onlineSock(addr,'host',sess)},800);return}
-   setNet('Could not open a room on this phone. Try Host room again.');return}
-  setNet('Could not reach the host. Check the address and press Join room again.');
+   if(BRX&&hostTries++<8){connStatus('Starting the room server… (try '+hostTries+' of 8)');setTimeout(()=>{if(sess===NET.sess)onlineSock(addr,'host',sess)},1000);return}
+   connStatus('Could not start the room on this phone. Close other apps that use port 8080, then press Host room again.');return}
+  // a join socket dropped before joining: keep searching while the lobby is open
+  setTimeout(()=>{if(sess===NET.sess)searchHost(sess)},2000);
  };
 }
 function specTarget(){
@@ -696,7 +707,7 @@ function lobbyRefresh(){
  else win.classList.add('hide');
 }
 setInterval(()=>{if(!$('lobby').classList.contains('hide'))lobbyRefresh()},500);
-$('lbStart').onclick=()=>{let n=5;$('lbStart').disabled=true;$('lbs').textContent='Starting in '+n;
+$('lbStart').onclick=()=>{if(!NET.online)return;let n=5;$('lbStart').disabled=true;$('lbs').textContent='Starting in '+n;
  const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);$('lbStart').disabled=false;showLobby(false);startGame()}else $('lbs').textContent='Starting in '+n},1000)};
 $('lbMenu').onclick=()=>leaveOnline('Left the room.');
 loadGun();requestAnimationFrame(loop);
