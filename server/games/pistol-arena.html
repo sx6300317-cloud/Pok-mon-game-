@@ -69,7 +69,7 @@ body.touch .br{bottom:auto;top:2vmin;right:3vmin;font-size:4vmin}
  <div class="row" id="cards"></div>
  <small style="opacity:.55;font-size:1.8vmin">"Animated Scar" model by JUST (Sketchfab), CC BY 4.0 · Drinking animation by Amine.Elouneg (label changed), CC BY 4.0</small>
  <div class="btns"><button class="b play" id="play" disabled>Loading…</button>
-  <div class="col"><button class="b sm or" id="online">🌐 Online (auto join or host)</button></div></div><div class="col" style="align-items:center"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: Host a room, or Join a friend's room.</small></div>
+  <div class="col"><button class="b sm" id="host">👥 Host room</button><button class="b sm or" id="join">Join room</button></div></div><div class="col" style="align-items:center"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.</small></div>
 </div>
 <div id="hud" class="hide">
  <div id="dmg"></div><div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit"></div>
@@ -263,7 +263,7 @@ let sel=2;const NAMES=['SCAR Assault Rifle','Shotgun','Pistol','Sniper','Scorpio
 const cards=THUMBS.map((t,i)=>{const d=document.createElement('div');d.className='card'+(!KEYS[i]?' lock':'');d.style.backgroundImage=`url(${t})`;d.onclick=()=>{sel=i;draw()};$('cards').appendChild(d);return d});
 function draw(){cards.forEach((c,i)=>c.classList.toggle('on',i==sel));const k=KEYS[sel];$('play').disabled=!(k&&VM[k]);$('play').textContent=k&&!VM[k]?'Loading…':'Play';if(!k)toast(NAMES[sel]+' is locked — SCAR, Pistol and Scorpion are available')}
 $('pv').onclick=()=>{sel=(sel+4)%5;draw()};$('nx').onclick=()=>{sel=(sel+1)%5;draw()};
-$('online').onclick=()=>autoOnline();
+$('host').onclick=()=>hostRoom();$('join').onclick=()=>joinRoom();
 try{$('srv').value=localStorage.getItem('pa-srv')||''}catch(e){}
 /* ---------- renderer / scenes ---------- */
 const PRMAX=Math.min(devicePixelRatio||1,TOUCH?1:2);let PRc=PRMAX;
@@ -511,7 +511,7 @@ function vrGun(B,dt){
 function npcShot(e,d){const u=e.userData;const mz=new THREE.Vector3(.3,1.05,.9).applyMatrix4(e.matrixWorld);const tg=new THREE.Vector3(P.x,1.4+P.y,P.z);
  sfx.shot();if(Math.random()<(d<12?.6:.4))takeHit(u.T.dm,null);
  const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([mz,tg]),new THREE.LineBasicMaterial({color:0xff6a4a,transparent:true}));ln.userData.l=.08;scene.add(ln);tracers.push(ln)}
-function die(){P.dead=true;playing=false;if(ONLINE){nAll({k:'died'});diedRound=true;$('hud').classList.add('hide');$('pause').classList.add('hide');showLobby(true);document.exitPointerLock();setTimeout(()=>P.dead=false,300);return}document.exitPointerLock();$('pause').classList.add('hide');$('fin').textContent=`Score ${G.score} · Reached wave ${G.wave}`;$('over').classList.remove('hide');setTimeout(()=>P.dead=false,300)}
+function die(){P.dead=true;playing=false;if(ONLINE){nAll({k:'died',n:(($('nm').value.trim())||'Player').slice(0,14),by:lastKiller});lobbyFeed.unshift((($('nm').value.trim())||'You')+' eliminated'+(lastKiller?' by '+lastKiller:''));lobbyFeed=lobbyFeed.slice(0,4);diedRound=true;$('hud').classList.add('hide');$('pause').classList.add('hide');showLobby(true);document.exitPointerLock();setTimeout(()=>P.dead=false,300);return}document.exitPointerLock();$('pause').classList.add('hide');$('fin').textContent=`Score ${G.score} · Reached wave ${G.wave}`;$('over').classList.remove('hide');setTimeout(()=>P.dead=false,300)}
 let fA=0,fN=0,slowN=0,fastN=0;
 function adapt(dt){fA+=dt;if(++fN<60)return;const avg=fA/fN;fA=0;fN=0;
   if(avg>1/42){slowN++;fastN=0}else if(avg<1/56){fastN++;slowN=0}else{slowN=fastN=0}
@@ -571,7 +571,7 @@ function nHandle(d,src){
     case 's':upRemote(src,d);break;
     case 'hit':if(d.to===NET.key)takeHit(d.dmg,d.by);break;
     case 'kill':if(d.to===NET.key&&G){G.score+=100;hud();banner('KILL');sfx.kill()}break;
-    case 'died':{const r=remotes.get(src);if(r){r.al=false;r.g.visible=false}break}
+    case 'died':{const r=remotes.get(src);if(r){r.al=false;r.g.visible=false;r.st='dead'}lobbyFeed.unshift((d.n||(r&&r.name)||'Player')+' eliminated'+(d.by?' by '+d.by:''));lobbyFeed=lobbyFeed.slice(0,4);lobbyRefresh();break}
   }
 }
 function upRemote(key,d){
@@ -582,7 +582,8 @@ function upRemote(key,d){
 }
 function dropRemote(k){const r=remotes.get(k);if(r){scene.remove(r.g);remotes.delete(k)}}
 function dropAll(){for(const k of [...remotes.keys()])dropRemote(k)}
-function takeHit(dm,by){if(!playing||P.dead)return;P.hp-=dm;sfx.hurt();$('dmg').style.opacity=1;setTimeout(()=>$('dmg').style.opacity=0,150);shake=1.5;hud();
+let lastKiller=null,lobbyFeed=[];
+function takeHit(dm,by){if(!playing||P.dead)return;P.hp-=dm;lastKiller=by?((remotes.get(by)||{}).name||'a player'):null;sfx.hurt();$('dmg').style.opacity=1;setTimeout(()=>$('dmg').style.opacity=0,150);shake=1.5;hud();
   if(P.hp<=0){die();if(by&&by!==NET.key)nTo(by,{k:'kill',to:by})}}
 function netTick(dt){if(!ONLINE||!NET.sock)return;netT-=dt;if(netT>0)return;netT=.1;
   const st=playing?'play':(diedRound?'dead':'lobby');
@@ -627,40 +628,43 @@ function showLobby(on){
 }
 function enterLobby(msg){NET.online=true;ONLINE=true;setNet(msg);showLobby(true)}
 function leaveOnline(msg){closeNet();ONLINE=false;diedRound=false;playing=false;showLobby(false);$('hud').classList.add('hide');$('menu').classList.remove('hide');setNet(msg||'Solo: press Play. Online: press Online.')}
-function hostRoom(addr){const s=++NET.sess;try{if(NET.sock)NET.sock.close()}catch(e){}NET.sock=null;NET.peers.clear();
- if(BRX){BRX.start();addr='127.0.0.1:8080'}else addr=addr||ownAddr();
+let hostTries=0;
+function hostRoom(addr){const s=++NET.sess;hostTries=0;try{if(NET.sock)NET.sock.close()}catch(e){}NET.sock=null;NET.peers.clear();
+ if(BRX){try{BRX.start()}catch(e){}addr='127.0.0.1:8080'}else addr=addr||ownAddr();
+ if(!addr){setNet('Type this phone\'s server address first');return}
  setNet('Opening your room…');onlineSock(addr,'host',s)}
+function joinRoom(){
+ closeNet();const sess=NET.sess;setNet('Looking for a host room on this network…');
+ if(!BRX){const a=ownAddr();if(!a){setNet('Type the host phone\'s address first, e.g. 192.168.43.1:8080');return}onlineSock(a,'join',sess);return}
+ let tries=0;
+ const scan=()=>{if(sess!==NET.sess)return;BRX.find(found=>{if(sess!==NET.sess)return;
+   const list=(found||[]).map(hostAddr).filter(Boolean);
+   if(list.length){onlineSock(list[0],'join',sess);return}
+   if(++tries<3)setTimeout(scan,1200);else setNet('No host room found. Ask the hotspot phone to press Host room, then press Join room again.')})};
+ scan();
+}
 function onlineSock(addr,role,sess){
  const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
  w.onopen=()=>nsend(w,{t:role,fl:1});
  w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
   if(role==='host'){
-   if(m.t==='hosting'){NET.role='host';NET.key='h';enterLobby('Room open. Other players join automatically.')}
+   if(m.t==='hosting'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Other players press Join room.')}
    else if(m.t==='peer'){NET.peers.set(String(m.id),m.id);lobbyRefresh()}
    else if(m.t==='from')nFrom(m.id,m.d);
    else if(m.t==='gone'){const k=String(m.id);NET.peers.delete(k);dropRemote(k);lobbyRefresh()}
   }else{
-   if(m.t==='waiting')hostRoom(addr);            // nobody is hosting yet: open a room ourselves
+   if(m.t==='waiting'){NET.sess++;try{w.close()}catch(e){}NET.sock=null;setNet('No host room here yet. Ask the hotspot phone to press Host room, then press Join room.')}
    else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Press PLAY when ready.')}
    else if(m.t==='from')nHandle(m.d,m.d.src||'h');
    else if(m.t==='hostgone')leaveOnline('The host left the room.');
   }};
  w.onclose=()=>{if(sess!==NET.sess)return;
   if(NET.online){leaveOnline('Lost connection to the room.');return}
-  if(role==='host'){setNet('Could not open a room on this server.');return}
-  if(BRX){hostRoom('');return}
-  setNet('No game server found here. Type its address, or press Play for offline solo.');
+  if(role==='host'){
+   if(BRX&&hostTries++<8){setTimeout(()=>{if(sess===NET.sess)onlineSock(addr,'host',sess)},800);return}
+   setNet('Could not open a room on this phone. Try Host room again.');return}
+  setNet('Could not reach the host. Check the address and press Join room again.');
  };
-}
-function autoOnline(){
- closeNet();const sess=NET.sess;setNet('Looking for a room on this network…');
- if(!BRX){const a=ownAddr();if(!a){setNet('Type the server address first');return}onlineSock(a,'join',sess);return}
- let tries=0;
- const scan=()=>{if(sess!==NET.sess)return;BRX.find(found=>{if(sess!==NET.sess)return;
-   const list=(found||[]).map(hostAddr).filter(Boolean);
-   if(list.length){onlineSock(list[0],'join',sess);return}
-   if(++tries<3)setTimeout(scan,1200);else hostRoom('')})};
- scan();
 }
 function specTarget(){
  if(specKey&&remotes.has(specKey)&&remotes.get(specKey).al)return remotes.get(specKey);
@@ -683,6 +687,7 @@ function lobbyRefresh(){
   box.appendChild(row);
  }
  $('lbCnt').textContent=rows.length+' PLAYERS';
+ if(!$('lbStart').disabled&&lobbyFeed.length)$('lbs').textContent=lobbyFeed[0];
  const t=diedRound?specTarget():null;
  $('lbWatch').textContent=t?'WATCHING · '+t.name:'NOBODY IS PLAYING YET';
  const alive=[...remotes.values()].filter(r=>r.al);
