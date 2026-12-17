@@ -235,7 +235,7 @@ $('pv').onclick=()=>{sel=(sel+4)%5;draw()};$('nx').onclick=()=>{sel=(sel+1)%5;dr
 $('host').onclick=()=>nConnect('host');$('join').onclick=()=>nConnect('join');
 try{$('srv').value=localStorage.getItem('pa-srv')||''}catch(e){}
 /* ---------- renderer / scenes ---------- */
-const PRMAX=Math.min(devicePixelRatio||1,TOUCH?1.25:2);let PRc=PRMAX;
+const PRMAX=Math.min(devicePixelRatio||1,TOUCH?1:2);let PRc=PRMAX;
 const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:!TOUCH,alpha:true,powerPreference:'high-performance'});R.setPixelRatio(PRc);R.autoClear=false;R.setClearColor(0x000000,0);R.outputEncoding=THREE.sRGBEncoding;R.shadowMap.enabled=!TOUCH;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1420);scene.fog=new THREE.Fog(0x0b1420,16,64);
 const cam=new THREE.PerspectiveCamera(75,1,.1,200),vScene=new THREE.Scene(),vCam=new THREE.PerspectiveCamera(55,1,.01,10);
@@ -392,8 +392,13 @@ function spawnE(){if(TPL)return spawnC();const t=Math.random()<.18+G.wave*.02?'t
 const PG=new THREE.BoxGeometry(.06,.06,.06),PMC={};const pmat=c=>PMC[c]||(PMC[c]=new THREE.MeshBasicMaterial({color:c}));
 function burst(p,c,n=6,sp=3){for(let i=0;i<n;i++){const m=new THREE.Mesh(PG,pmat(c));m.position.copy(p);m.userData={v:new THREE.Vector3(rnd(-1,1),rnd(.2,1.4),rnd(-1,1)).multiplyScalar(sp),l:.5};scene.add(m);parts.push(m)}}
 function banner(t){const b=$('ban');b.textContent=t;b.style.opacity=1;clearTimeout(banner.h);banner.h=setTimeout(()=>b.style.opacity=0,1800)}
+/* online spawns: the host stands at the centre facing -z; every joiner stands 5 m in front of the host, facing the host, so the players can see and shoot each other */
+function spawnAt(){if(!ONLINE)return{x:0,z:8,yaw:0};
+ if(NET.role==='host')return{x:0,z:0,yaw:0};
+ const k=parseInt(NET.key,10)||0,a=Math.PI+((k%5)-2)*.2;
+ return{x:Math.sin(a)*5,z:Math.cos(a)*5,yaw:a}}
 function startGame(){ONLINE=!!(NET.sock&&NET.sock.readyState===1&&(NET.role==='host'||NET.joined));{const ar=VR&&AR;scene.children.forEach(o=>{if(o.isMesh||o.isGroup||o.isLine||o.isPoints)o.visible=!ar});scene.background=ar?null:new THREE.Color(0x0b1420);scene.fog=ar?null:new THREE.Fog(0x0b1420,16,64);gy0=null}PN=($('nm').value.trim()||'Player').slice(0,14);WK=KEYS[sel]||'pistol';W=WEAPONS[WK];cw=VM[WK];Object.values(VM).forEach(v=>v.wrap.visible=v===cw);G={wave:0,score:0,ammo:W.mag,res:W.res,toSpawn:0,bottles:0,sp:0,wait:false,bt:0,cool:0,rl:0,t:0};
- enemies.splice(0).forEach(e=>scene.remove(e));pick.splice(0).forEach(e=>scene.remove(e));Object.assign(P,{x:0,z:8,y:0,vy:0,yaw:0,pitch:0,hp:100,vx:0,vz:0});D=null;if(DR)DR.wrap.visible=false;seg=null;st=cw.idle.a;idleT=0;playSeg('draw',cw.dsp);
+ enemies.splice(0).forEach(e=>scene.remove(e));pick.splice(0).forEach(e=>scene.remove(e));const SP=spawnAt();Object.assign(P,{x:SP.x,z:SP.z,y:0,vy:0,yaw:SP.yaw,pitch:0,hp:100,vx:0,vz:0});D=null;if(DR)DR.wrap.visible=false;seg=null;st=cw.idle.a;idleT=0;playSeg('draw',cw.dsp);
  ['menu','over','pause','lobby'].forEach(i=>$(i).classList.add('hide'));$('hud').classList.remove('hide');playing=true;if(ONLINE)banner('FIGHT');else nextWave();hud();lock();if(TOUCH){try{document.documentElement.requestFullscreen().catch(()=>{});screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}}
 function nextWave(){G.wave++;G.toSpawn=4+G.wave*2;G.wait=false;banner('WAVE '+G.wave);spawnBottle()}
 function hud(){$('drink').classList.toggle('hide',!G.bottles);$('bn').textContent=G.bottles;$('sc').textContent=G.score;$('wv').textContent=(ONLINE?'ONLINE':'WAVE '+G.wave)+' · '+PN;$('hp').style[TOUCH?'height':'width']=Math.max(0,P.hp)+'%';$('abf').style.height=G.ammo/W.mag*100+'%';$('hpn').textContent=Math.max(0,Math.ceil(P.hp));$('am').textContent=G.ammo;$('rs').textContent=G.res}
@@ -539,7 +544,7 @@ function upRemote(key,d){
   let r=remotes.get(key);
   if(!r){const f=makeFighter(TYPES.n,String(d.n||'Player').slice(0,14));f.hb.forEach(m=>m.userData.rk=key);scene.add(f.g);r={key,g:f.g,hb:f.hb,tag:f.tag,name:'Player'};remotes.set(key,r)}
   r.name=String(d.n||'Player').slice(0,14);
-  r.g.position.set(d.x||0,d.y||0,d.z||0);r.g.rotation.y=(d.yaw||0)+Math.PI;r.al=!!d.al;r.g.visible=r.al;
+  r.g.position.set(d.x||0,d.y||0,d.z||0);r.g.rotation.y=(d.yaw||0)+Math.PI;r.al=!!d.al;r.g.visible=r.al;r.g.updateMatrixWorld(true);
 }
 function dropRemote(k){const r=remotes.get(k);if(r){scene.remove(r.g);remotes.delete(k)}}
 function dropAll(){for(const k of [...remotes.keys()])dropRemote(k)}
