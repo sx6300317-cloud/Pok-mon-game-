@@ -411,16 +411,19 @@ function makeFighter(T,name){
  g.scale.setScalar(T.s);g.userData.fighter=true;
  return {g,hb,tag:t}
 }
-function spawnC(){const t=Math.random()<.18+G.wave*.02?'t':Math.random()<.35?'r':'n',T=TYPES[t];
+/* solo difficulty grows slowly with each wave (level); online has no NPCs */
+function dfc(){const w=Math.max(1,G.wave);return{hp:.7+.05*w,dm:Math.min(1,.5+.1*(w-1)),rate:Math.max(.6,1.8-.15*(w-1)),hit:Math.min(.6,.3+.05*(w-1)),gap:Math.max(.8,2.2-.1*w)}}
+function pickT(){const w=Math.max(1,G.wave);if(w>=4&&Math.random()<Math.min(.25,.05+.04*(w-4)))return't';if(w>=2&&Math.random()<Math.min(.5,.1+.08*(w-2)))return'r';return'n'}
+function spawnC(){const t=pickT(),T=TYPES[t];
  const f=makeFighter(T,BN[Math.random()*BN.length|0]),g=f.g;
- g.userData={hp:T.hp*(1+G.wave*.06),T,atk:rnd(.5,1.5),ph:rnd(0,6),hb:f.hb};
+ g.userData={hp:T.hp*dfc().hp,T,atk:rnd(.5,1.5),ph:rnd(0,6),hb:f.hb};
  const a=rnd(0,6.28);g.position.set(Math.cos(a)*(S-3),0,Math.sin(a)*(S-3));scene.add(g);enemies.push(g)}
 async function loadChar(){try{TPL=buildChar(await parse(CHAR))}catch(e){console.error(e)}}
 
-function spawnE(){if(TPL)return spawnC();const t=Math.random()<.18+G.wave*.02?'t':Math.random()<.35?'r':'n',T=TYPES[t],g=new THREE.Group();
+function spawnE(){if(TPL)return spawnC();const t=pickT(),T=TYPES[t],g=new THREE.Group();
  const m=new THREE.MeshStandardMaterial({color:T.c,roughness:.5,metalness:.4,emissive:0x220000}),mk=(geo,x,y,hd,mat=m)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,0);o.castShadow=true;o.userData.head=hd;g.add(o);return o};
  mk(eg[0],0,1.15,false);mk(eg[1],0,1.82,true);mk(eg[2],-.45,1.1,false);mk(eg[2],.45,1.1,false);mk(eg[3],-.18,.35,false);mk(eg[3],.18,.35,false);mk(eg[4],0,1.85,true,new THREE.MeshBasicMaterial({color:0xff3030}));
- g.scale.setScalar(T.s);const a=rnd(0,6.28);g.position.set(Math.cos(a)*(S-3),0,Math.sin(a)*(S-3));g.userData={hp:T.hp*(1+G.wave*.06),T,atk:0,ph:rnd(0,6)};addGun(g,.3,1.2,.42);scene.add(g);enemies.push(g)}
+ g.scale.setScalar(T.s);const a=rnd(0,6.28);g.position.set(Math.cos(a)*(S-3),0,Math.sin(a)*(S-3));g.userData={hp:T.hp*dfc().hp,T,atk:0,ph:rnd(0,6)};addGun(g,.3,1.2,.42);scene.add(g);enemies.push(g)}
 const PG=new THREE.BoxGeometry(.06,.06,.06),PMC={};const pmat=c=>PMC[c]||(PMC[c]=new THREE.MeshBasicMaterial({color:c}));
 function burst(p,c,n=6,sp=3){for(let i=0;i<n;i++){const m=new THREE.Mesh(PG,pmat(c));m.position.copy(p);m.userData={v:new THREE.Vector3(rnd(-1,1),rnd(.2,1.4),rnd(-1,1)).multiplyScalar(sp),l:.5};scene.add(m);parts.push(m)}}
 function banner(t){const b=$('ban');b.textContent=t;b.style.opacity=1;clearTimeout(banner.h);banner.h=setTimeout(()=>b.style.opacity=0,1800)}
@@ -432,7 +435,7 @@ function spawnAt(){if(!ONLINE)return{x:0,z:8,yaw:0};
 function startGame(){ONLINE=!!(NET.sock&&NET.sock.readyState===1&&(NET.role==='host'||NET.joined));diedRound=false;{const ar=VR&&AR;scene.children.forEach(o=>{if(o.isMesh||o.isGroup||o.isLine||o.isPoints)o.visible=!ar});scene.background=ar?null:new THREE.Color(0x0b1420);scene.fog=ar?null:new THREE.Fog(0x0b1420,16,64);gy0=null}PN=($('nm').value.trim()||'Player').slice(0,14);WK=KEYS[sel]||'pistol';W=WEAPONS[WK];cw=VM[WK];Object.values(VM).forEach(v=>v.wrap.visible=v===cw);G={wave:0,score:0,ammo:W.mag,res:W.res,toSpawn:0,bottles:0,sp:0,wait:false,bt:0,cool:0,rl:0,t:0};
  enemies.splice(0).forEach(e=>scene.remove(e));pick.splice(0).forEach(e=>scene.remove(e));const SP=spawnAt();Object.assign(P,{x:SP.x,z:SP.z,y:0,vy:0,yaw:SP.yaw,pitch:0,hp:100,vx:0,vz:0});D=null;if(DR)DR.wrap.visible=false;seg=null;st=cw.idle.a;idleT=0;playSeg('draw',cw.dsp);
  ['menu','over','pause','lobby'].forEach(i=>$(i).classList.add('hide'));$('hud').classList.remove('hide');playing=true;if(ONLINE)banner('FIGHT');else nextWave();hud();lock();if(TOUCH){try{document.documentElement.requestFullscreen().catch(()=>{});screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}}
-function nextWave(){G.wave++;G.toSpawn=4+G.wave*2;G.wait=false;banner('WAVE '+G.wave);spawnBottle()}
+function nextWave(){G.wave++;G.toSpawn=ONLINE?0:1+G.wave;G.wait=false;banner('WAVE '+G.wave);spawnBottle()}
 function hud(){$('drink').classList.toggle('hide',!G.bottles);$('bn').textContent=G.bottles;$('sc').textContent=G.score;$('wv').textContent=(ONLINE?'ONLINE':'WAVE '+G.wave)+' · '+PN;$('hp').style[TOUCH?'height':'width']=Math.max(0,P.hp)+'%';$('abf').style.height=G.ammo/W.mag*100+'%';$('hpn').textContent=Math.max(0,Math.ceil(P.hp));$('am').textContent=G.ammo;$('rs').textContent=G.res}
 function lock(){AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume();try{const r=$('c').requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement==$('c');if(playing&&!locked&&!P.dead)$('pause').classList.remove('hide');else $('pause').classList.add('hide')});
@@ -477,14 +480,14 @@ function update(dt){
  const mv=Math.hypot(P.vx,P.vz);bob+=dt*mv*1.6;shake=Math.max(0,shake-dt*6);
  cam.position.set(P.x,1.7+P.y+Math.sin(bob*2)*.02*(mv>1&&P.y==0),P.z);cam.rotation.set(P.pitch+shake*.012,P.yaw,0,'YXZ');
  /* waves */
- if(G.toSpawn>0){G.sp-=dt;if(G.sp<=0){spawnE();G.toSpawn--;G.sp=Math.max(.4,1.5-G.wave*.08)}}
+ if(G.toSpawn>0){G.sp-=dt;if(G.sp<=0){spawnE();G.toSpawn--;G.sp=dfc().gap}}
  else if(!ONLINE&&!enemies.length){if(!G.wait){G.wait=true;G.bt=4;banner('WAVE CLEARED');P.hp=Math.min(100,P.hp+15);hud()}else{G.bt-=dt;if(G.bt<=0)nextWave()}}
  /* enemies */
  enemies.forEach(e=>{const u=e.userData,dx=P.x-e.position.x,dz=P.z-e.position.z,d=Math.hypot(dx,dz);e.rotation.y=Math.atan2(dx,dz);
   if(d>9){const X={v:e.position.x+dx/d*u.T.sp*dt},Z={v:e.position.z+dz/d*u.T.sp*dt};collide(X,Z,.5);e.position.x=X.v;e.position.z=Z.v}
   u.ph+=dt*u.T.sp*2;e.position.y=Math.abs(Math.sin(u.ph))*.08;
   e.children.forEach(m=>{if(m.material&&m.material.emissive)m.material.emissive.setHex(u.fl>0?0xffffff:0x220000)});u.fl-=dt;
-  u.atk-=dt;if(d<26&&u.atk<=0&&playing){u.atk=u.T.rate;npcShot(e,d)}});
+  u.atk-=dt;if(d<26&&u.atk<=0&&playing){u.atk=u.T.rate*dfc().rate;npcShot(e,d)}});
  /* pickups */
  for(let i=pick.length-1;i>=0;i--){const p=pick[i];p.rotation.y+=dt*2;p.position.y=(p.userData.t=='h'?.85:.5)+Math.sin(performance.now()/300)*.1;if(Math.hypot(p.position.x-P.x,p.position.z-P.z)<1.3){if(p.userData.t=='a')G.res+=24;else if(G.bottles<MAXB){G.bottles++;toast(TOUCH?'Health drink picked up. Tap the bottle to drink':'Health drink picked up. Press H to drink')}else continue;sfx.pick();scene.remove(p);pick.splice(i,1);hud()}}
  parts.forEach((p,i)=>{p.userData.l-=dt;p.userData.v.y-=9*dt;p.position.addScaledVector(p.userData.v,dt);if(p.userData.l<=0||p.position.y<0){scene.remove(p);parts.splice(i,1)}});
@@ -510,7 +513,7 @@ function vrGun(B,dt){
  cw.wrap.quaternion.copy(Q);cw.wrap.position.copy(G0).sub(cw.cs.clone().applyQuaternion(Q));
 }
 function npcShot(e,d){const u=e.userData;const mz=new THREE.Vector3(.3,1.05,.9).applyMatrix4(e.matrixWorld);const tg=new THREE.Vector3(P.x,1.4+P.y,P.z);
- sfx.shot();if(Math.random()<(d<12?.6:.4))takeHit(u.T.dm,null);
+ sfx.shot();const f=dfc();if(Math.random()<(d<12?f.hit:f.hit*.66))takeHit(u.T.dm*f.dm,null);
  const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([mz,tg]),new THREE.LineBasicMaterial({color:0xff6a4a,transparent:true}));ln.userData.l=.08;scene.add(ln);tracers.push(ln)}
 function die(){P.dead=true;playing=false;if(ONLINE){nAll({k:'died',n:(($('nm').value.trim())||'Player').slice(0,14),by:lastKiller});lobbyFeed.unshift((($('nm').value.trim())||'You')+' eliminated'+(lastKiller?' by '+lastKiller:''));lobbyFeed=lobbyFeed.slice(0,4);diedRound=true;$('hud').classList.add('hide');$('pause').classList.add('hide');showLobby(true);document.exitPointerLock();setTimeout(()=>P.dead=false,300);return}document.exitPointerLock();$('pause').classList.add('hide');$('fin').textContent=`Score ${G.score} · Reached wave ${G.wave}`;$('over').classList.remove('hide');setTimeout(()=>P.dead=false,300)}
 let fA=0,fN=0,slowN=0,fastN=0;
@@ -552,6 +555,8 @@ async function startVR(){stopCam();try{if(window.DeviceOrientationEvent&&DeviceO
  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}),v=$('cam');v.srcObject=st;await v.play();v.style.display='block';AR=true}catch(e){console.error(e);toast('Camera not available here, so the virtual arena is shown instead')}}
 $('ncont').onclick=()=>{const v=$('nm').value.trim();if(!v){$('nm').focus();return}$('hi').textContent='Welcome, '+v.slice(0,14);$('ns').classList.add('hide');$('ms').classList.remove('hide')};
 $('nm').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')$('ncont').click()});
+/* the hub sign-in name is used here too, so nobody types it again */
+try{const sv=(localStorage.getItem('su-acct')||'').trim();if(sv){$('nm').value=sv.slice(0,14);$('ns').classList.add('hide');$('hi').textContent='Welcome, '+sv.slice(0,14);$('ms').classList.remove('hide')}}catch(e){}
 $('mn').onclick=()=>{VR=false;stopCam();$('ms').classList.add('hide');$('menu').classList.remove('hide')};
 $('mv').onclick=async()=>{VR=true;await startVR();$('ms').classList.add('hide');$('menu').classList.remove('hide')};
 
