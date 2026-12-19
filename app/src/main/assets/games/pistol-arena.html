@@ -267,7 +267,7 @@ $('pv').onclick=()=>{sel=(sel+4)%5;draw()};$('nx').onclick=()=>{sel=(sel+1)%5;dr
 $('host').onclick=()=>hostRoom();$('join').onclick=()=>joinRoom();
 try{$('srv').value=localStorage.getItem('pa-srv')||''}catch(e){}
 /* ---------- renderer / scenes ---------- */
-const PRMAX=Math.min(devicePixelRatio||1,TOUCH?1:2);let PRc=PRMAX;
+const PRMAX=Math.min(devicePixelRatio||1,2);let PRc=Math.min(PRMAX,TOUCH?1.5:PRMAX);
 const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:!TOUCH,alpha:true,powerPreference:'high-performance'});R.setPixelRatio(PRc);R.autoClear=false;R.setClearColor(0x000000,0);R.outputEncoding=THREE.sRGBEncoding;R.shadowMap.enabled=!TOUCH;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1420);scene.fog=new THREE.Fog(0x0b1420,16,64);
 const cam=new THREE.PerspectiveCamera(75,1,.1,200),vScene=new THREE.Scene(),vCam=new THREE.PerspectiveCamera(55,1,.01,10);
@@ -338,10 +338,10 @@ function buildDrink(g){const root=g.scene;soften(root);
  root.position.copy(eye).negate();rot.add(root);wrap.add(rot);wrap.scale.setScalar(5);wrap.visible=false;vScene.add(wrap);
  return {wrap,mixer,act,item}}
 function spawnBottle(x,z){if(!DR||pick.filter(p=>p.userData.t=='h').length>=MAXB)return;
- if(x===undefined){for(let i=0;i<30;i++){const a=rnd(0,6.28),d=rnd(5,11);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
+ if(x===undefined){for(let i=0;i<30;i++){const a=VR?-P.yaw-Math.PI/2+rnd(-.5,.5):rnd(0,6.28),d=VR?rnd(3,6):rnd(5,11);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
    if(Math.abs(x)<S-2&&Math.abs(z)<S-2&&!col.some(c=>Math.abs(x-c.x)<c.hx+.8&&Math.abs(z-c.z)<c.hz+.8))break;x=0;z=8}}
  const m=DR.item.clone(),ring=new THREE.Mesh(new THREE.TorusGeometry(.38,.025,8,32),new THREE.MeshBasicMaterial({color:0x6fe39a}));
- ring.rotation.x=Math.PI/2;ring.position.y=-.55;m.add(ring);m.position.set(x,.85,z);m.userData={t:'h'};scene.add(m);pick.push(m)}
+ ring.rotation.x=Math.PI/2;ring.position.y=-.55;m.add(ring);const hy=VR?1.25:.85;m.position.set(x,hy,z);m.userData={t:'h',hy};scene.add(m);pick.push(m)}
 function drink(){if(!playing||P.dead||D||!DR||!G.bottles||!$('pause').classList.contains('hide'))return;
  if(P.hp>=100){toast('Health is already full');return}
  G.bottles--;D={t:1.4,done:false,gulp:0};G.rl=0;seg=null;md=false;cw.flash.visible=false;cw.wrap.visible=false;
@@ -497,7 +497,7 @@ function update(dt){
   e.children.forEach(m=>{if(m.material&&m.material.emissive)m.material.emissive.setHex(u.fl>0?0xffffff:0x220000)});u.fl-=dt;
   u.atk-=dt;if(d<26&&u.atk<=0&&playing){u.atk=u.T.rate*dfc().rate;npcShot(e,d)}});
  /* pickups */
- for(let i=pick.length-1;i>=0;i--){const p=pick[i];p.rotation.y+=dt*2;p.position.y=(p.userData.t=='h'?.85:.5)+Math.sin(performance.now()/300)*.1;if(Math.hypot(p.position.x-P.x,p.position.z-P.z)<1.3){if(p.userData.t=='a')G.res+=24;else if(G.bottles<MAXB){G.bottles++;toast(TOUCH?'Health drink picked up. Tap the bottle to drink':'Health drink picked up. Press H to drink')}else continue;sfx.pick();scene.remove(p);pick.splice(i,1);hud()}}
+ for(let i=pick.length-1;i>=0;i--){const p=pick[i];p.rotation.y+=dt*2;p.position.y=(p.userData.t=='h'?p.userData.hy:.5)+Math.sin(performance.now()/300)*.1;if(Math.hypot(p.position.x-P.x,p.position.z-P.z)<1.3){if(p.userData.t=='a')G.res+=24;else if(G.bottles<MAXB){G.bottles++;toast(TOUCH?'Health drink picked up. Tap the bottle to drink':'Health drink picked up. Press H to drink')}else continue;sfx.pick();scene.remove(p);pick.splice(i,1);hud()}}
  parts.forEach((p,i)=>{p.userData.l-=dt;p.userData.v.y-=9*dt;p.position.addScaledVector(p.userData.v,dt);if(p.userData.l<=0||p.position.y<0){scene.remove(p);parts.splice(i,1)}});
  tracers.forEach((t,i)=>{t.userData.l-=dt;t.material.opacity=Math.max(0,t.userData.l*12);if(t.userData.l<=0){scene.remove(t);t.geometry.dispose();tracers.splice(i,1)}});
  /* viewmodel animation */
@@ -527,7 +527,7 @@ function die(){P.dead=true;playing=false;if(ONLINE){nAll({k:'died',n:(($('nm').v
 let fA=0,fN=0,slowN=0,fastN=0;
 function adapt(dt){fA+=dt;if(++fN<60)return;const avg=fA/fN;fA=0;fN=0;
   if(avg>1/42){slowN++;fastN=0}else if(avg<1/56){fastN++;slowN=0}else{slowN=fastN=0}
-  if(slowN>=2&&PRc>.75){PRc=Math.max(.75,PRc-.125);slowN=0;R.setPixelRatio(PRc);resize()}
+  const FLOOR=AR?1.25:.75;if(slowN>=2&&PRc>FLOOR){PRc=Math.max(FLOOR,PRc-.125);slowN=0;R.setPixelRatio(PRc);resize()}
   else if(fastN>=4&&PRc<PRMAX){PRc=Math.min(PRMAX,PRc+.125);fastN=0;R.setPixelRatio(PRc);resize()}}
 function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;if(playing)adapt(dt);
  if(playing&&$('pause').classList.contains('hide'))update(dt);
@@ -539,19 +539,20 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
 /* ---------- touch controls ---------- */
 const joy={x:0,y:0,m:0};let jid=null,lid=null,fid=null,lx=0,ly=0;
 $('pbtn').onclick=()=>{if(playing)$('pause').classList.remove('hide')};
-if(TOUCH){const jb=$('joy'),kn=$('knob');
+if(TOUCH){const jb=$('joy'),kn=$('knob');jb.style.display='none';
  const jm=t=>{const r=jb.getBoundingClientRect(),R0=r.width/2;let dx=(t.clientX-r.left-R0)/R0,dy=(t.clientY-r.top-R0)/R0;const m=Math.min(1,Math.hypot(dx,dy)),a=Math.atan2(dy,dx);dx=Math.cos(a)*m;dy=Math.sin(a)*m;joy.x=dx;joy.y=dy;joy.m=m;kn.style.transform=`translate(${dx*R0*.5}px,${dy*R0*.5}px)`};
+ const jstart=t=>{jb.style.display='block';const R0=jb.offsetWidth/2||1;jb.style.left=(t.clientX-R0)+'px';jb.style.top=(t.clientY-R0)+'px';jb.style.bottom='auto';jm(t)};
  const okp=()=>playing&&$('pause').classList.contains('hide')&&!P.dead;
  document.addEventListener('touchstart',e=>{if(!okp())return;if(AC)AC.resume();for(const t of e.changedTouches){const el=t.target;
   if(el.closest('#pbtn'))continue;
   if(el.closest('#drink')){drink();continue}
   if(el.closest('#fire')){fid=t.identifier;shoot()}
   else if(el.closest('#wbtn')){reload()}
-  else if(t.clientX<innerWidth*.45&&jid===null){jid=t.identifier;jm(t)}
+  else if(t.clientX<innerWidth*.45&&jid===null){jid=t.identifier;jstart(t)}
   else if(t.clientX>=innerWidth*.45&&lid===null){lid=t.identifier;lx=t.clientX;ly=t.clientY}}
   if(!e.target.closest('#pbtn'))e.preventDefault()},{passive:false});
  document.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier===jid)jm(t);else if(t.identifier===lid){P.yaw-=(t.clientX-lx)*.0055;P.pitch=Math.max(-1.45,Math.min(1.45,P.pitch-(t.clientY-ly)*.0055));lx=t.clientX;ly=t.clientY}}if(playing)e.preventDefault()},{passive:false});
- const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;joy.x=joy.y=joy.m=0;kn.style.transform=''}if(t.identifier===lid)lid=null;if(t.identifier===fid)fid=null}};
+ const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;joy.x=joy.y=joy.m=0;kn.style.transform='';jb.style.display='none'}if(t.identifier===lid)lid=null;if(t.identifier===fid)fid=null}};
  document.addEventListener('touchend',te);document.addEventListener('touchcancel',te)}
 document.addEventListener('keydown',e=>{if(e.code=='KeyO'&&cw)cw.wrap.rotation.y+=Math.PI});
 
@@ -560,7 +561,7 @@ function onOri(e){if(!VR||playing===false&&gy0===null&&false||e.alpha==null)retu
 addEventListener('deviceorientation',onOri);
 function stopCam(){const v=$('cam');if(v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null}v.style.display='none';AR=false}
 async function startVR(){stopCam();try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
- try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}),v=$('cam');v.srcObject=st;await v.play();v.style.display='block';AR=true}catch(e){console.error(e);toast('Camera not available here, so the virtual arena is shown instead')}}
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}),v=$('cam');v.srcObject=st;await v.play();v.style.display='block';AR=true}catch(e){console.error(e);toast('Camera not available here, so the virtual arena is shown instead')}}
 $('ncont').onclick=()=>{const v=$('nm').value.trim();if(!v){$('nm').focus();return}$('hi').textContent='Welcome, '+v.slice(0,14);$('ns').classList.add('hide');$('ms').classList.remove('hide')};
 $('nm').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')$('ncont').click()});
 /* the hub sign-in name is used here too, so nobody types it again */
