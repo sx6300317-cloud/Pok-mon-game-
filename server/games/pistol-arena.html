@@ -308,7 +308,7 @@ function buildRifle(g){
  const clone=THREE.SkeletonUtils.clone(PR);
  clone.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh)o.visible=false});
  const W2=new THREE.Group();W2.add(clone);W2.position.copy(PW.position);W2.quaternion.copy(PW.quaternion);W2.scale.copy(PW.scale);W2.visible=false;vScene.add(W2);
- const S=1/PW.scale.x,gg=new THREE.Group();gg.position.copy(Cl);gg.quaternion.setFromEuler(new THREE.Euler(-Math.PI/2,0,0));gg.scale.setScalar(S);gg.add(inner);W2.add(gg);
+ const S=(.40/.72)/PW.scale.x,gg=new THREE.Group();gg.position.copy(Cl);gg.quaternion.setFromEuler(new THREE.Euler(-Math.PI/2,0,0));gg.scale.setScalar(S);gg.add(inner);W2.add(gg);
  const flash=mkFlash();flash.scale.setScalar(.22/S);flash.position.set(0,.36,0);gg.add(flash);
  const mixer=new THREE.AnimationMixer(clone),act=mixer.clipAction(P.acts[0].getClip());act.play();act.paused=true;act.weight=1;mixer.update(0);
  const sg={};Object.keys(P.segs).forEach(k=>{sg[k]={act,a:P.segs[k].a,b:P.segs[k].b}});
