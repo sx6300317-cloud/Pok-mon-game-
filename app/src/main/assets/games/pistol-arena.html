@@ -293,14 +293,27 @@ function playSeg(n,sp=1){seg=cw.segs[n];st=seg.a;segEnd=seg.b;segSp=sp;segName=n
 vScene.add(new THREE.HemisphereLight(0xffffff,0x667788,.9));
 const mkFlash=()=>{const f=new THREE.Sprite(new THREE.SpriteMaterial({color:0xffc060,blending:THREE.AdditiveBlending,transparent:true,depthTest:false}));f.visible=false;return f};
 function soften(root){root.traverse(o=>{o.frustumCulled=false;if(o.material){const m=o.material;if(m.metalness>.35)m.metalness=.35;if(m.roughness<.45)m.roughness=.45}})}
-function buildRifle(g){const root=g.scene;soften(root);const mixer=new THREE.AnimationMixer(root),A={};
- g.animations.forEach(c=>{const n=c.name.split('|').pop();const a=mixer.clipAction(c);a.play();a.paused=true;a.weight=0;A[n]=a});
- A.Idle.weight=1;A.Idle.time=0;mixer.update(0);root.updateMatrixWorld(true);
- const wrap=new THREE.Group();wrap.add(root);wrap.rotation.y=Math.PI;wrap.visible=false;
- const bb=new THREE.Box3().setFromObject(root),c=bb.getCenter(new THREE.Vector3());root.worldToLocal(c);
- const flash=mkFlash();flash.scale.setScalar(.22);flash.position.set(c.x,c.y,bb.max.z);root.add(flash);vScene.add(wrap);
- const d=n=>A[n].getClip().duration,sg=n=>({act:A[n],a:0,b:d(n)});
- VM.rifle={wrap,mixer,flash,acts:Object.values(A),base:[0,0,0],dsp:1.9,fsp:2.4,rsp:1.3,idle:{act:A.Idle,a:0,b:d('Idle'),loop:true},segs:{draw:sg('Take'),fire:sg('Shoot'),reload:sg('Reload'),reloadEmpty:sg('Reload')}}}
+function buildRifle(g){
+ const P=VM.pistol,PW=P.wrap,PR=PW.children[0];
+ /* rifle gun: its own rigid parts, laid along the pistol's barrel axis, at the pistol's gun position */
+ const rroot=g.scene;soften(rroot);rroot.position.set(0,0,0);rroot.rotation.set(0,0,0);rroot.updateMatrixWorld(true);
+ const inner=new THREE.Group(),rb=new THREE.Box3();
+ rroot.traverse(o=>{if(!o.isSkinnedMesh||/MI_|jacket|hand/i.test(o.material.name||''))return;const m=new THREE.Mesh(o.geometry,o.material);m.matrixAutoUpdate=false;m.matrix.copy(o.matrixWorld);inner.add(m);o.geometry.computeBoundingBox();rb.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))});
+ inner.position.copy(rb.getCenter(new THREE.Vector3())).negate();
+ /* pistol gun centre in its own wrap space (its gun is the static meshes; its arms are the skinned mesh) */
+ PW.updateMatrixWorld(true);
+ const pb=new THREE.Box3();PW.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh)pb.union(new THREE.Box3().setFromObject(o))});
+ const Cl=PW.worldToLocal(pb.getCenter(new THREE.Vector3()));
+ /* the rifle's own arms-and-hands rig is replaced by a copy of the pistol's rig, so the grip and animation stay the pistol's */
+ const clone=THREE.SkeletonUtils.clone(PR);
+ clone.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh)o.visible=false});
+ const W2=new THREE.Group();W2.add(clone);W2.position.copy(PW.position);W2.quaternion.copy(PW.quaternion);W2.scale.copy(PW.scale);W2.visible=false;vScene.add(W2);
+ const S=1/PW.scale.x,gg=new THREE.Group();gg.position.copy(Cl);gg.quaternion.setFromEuler(new THREE.Euler(-Math.PI/2,0,0));gg.scale.setScalar(S);gg.add(inner);W2.add(gg);
+ const flash=mkFlash();flash.scale.setScalar(.22/S);flash.position.set(0,.36,0);gg.add(flash);
+ const mixer=new THREE.AnimationMixer(clone),act=mixer.clipAction(P.acts[0].getClip());act.play();act.paused=true;act.weight=1;mixer.update(0);
+ const sg={};Object.keys(P.segs).forEach(k=>{sg[k]={act,a:P.segs[k].a,b:P.segs[k].b}});
+ VM.rifle={wrap:W2,mixer,flash,acts:[act],base:P.base.slice(),dsp:P.dsp,fsp:P.fsp,rsp:P.rsp,idle:{act,a:P.idle.a,b:P.idle.b,loop:true},segs:sg};
+}
 function buildPistol(g){const root=g.scene;soften(root);root.position.set(0,-14,44);const wrap=new THREE.Group();wrap.add(root);wrap.scale.setScalar(.012);wrap.rotation.y=Math.PI;wrap.visible=false;
  const flash=mkFlash();flash.scale.setScalar(26);flash.position.set(0,15,40);root.add(flash);vScene.add(wrap);
  const mixer=new THREE.AnimationMixer(root),act=mixer.clipAction(g.animations[0]);act.play();act.paused=true;mixer.update(0);const F=30,sg=(a,b)=>({act,a:a/F,b:b/F});
@@ -342,7 +355,7 @@ function fitView(V,keep){const w=V.wrap;w.position.set(0,0,0);w.scale.setScalar(
  const T=new THREE.Vector3(.05,-.125,-.61),TS=new THREE.Vector3(.94,.41,.92);
  const k=Math.min(TS.x/sz.x,TS.y/sz.y,TS.z/sz.z);
  w.scale.setScalar(k);V.base=[T.x-k*c.x,T.y-k*c.y,T.z-k*c.z];w.position.set(V.base[0],V.base[1],V.base[2]);w.updateMatrixWorld(true);}
-async function loadGun(){loadDrink();loadChar();try{buildPistol(await parse(GLB));draw();const rb=await (await fetch('models/rifle.glb')).arrayBuffer();buildRifle(await new Promise((ok,no)=>new THREE.GLTFLoader().parse(rb,'',ok,no)));fitView(VM.rifle);draw()}catch(e){console.error(e);if(!VM[KEYS[sel]])$('play').textContent='Load error';toast('A gun failed to load. Reload the page to try again.')}}
+async function loadGun(){loadDrink();loadChar();try{buildPistol(await parse(GLB));draw();const rb=await (await fetch('models/rifle.glb')).arrayBuffer();buildRifle(await new Promise((ok,no)=>new THREE.GLTFLoader().parse(rb,'',ok,no)));draw()}catch(e){console.error(e);if(!VM[KEYS[sel]])$('play').textContent='Load error';toast('A gun failed to load. Reload the page to try again.')}}
 async function fetchGun(u,quiet){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);const rd=r.body.getReader(),d=new TextDecoder(),parts=[];let n=0;
  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(d.decode(value,{stream:true}));n+=value.length;if(!quiet&&sel==0&&!VM.ar)$('play').textContent='Loading '+Math.min(100,Math.round(n/21423280*100))+'%'}return parts.join('').trim()}
 const _v=new THREE.Vector3();
