@@ -296,7 +296,7 @@ function soften(root){root.traverse(o=>{o.frustumCulled=false;if(o.material){con
 function buildRifle(g){const root=g.scene;soften(root);const mixer=new THREE.AnimationMixer(root),A={};
  g.animations.forEach(c=>{const n=c.name.split('|').pop();const a=mixer.clipAction(c);a.play();a.paused=true;a.weight=0;A[n]=a});
  A.Idle.weight=1;A.Idle.time=0;mixer.update(0);root.updateMatrixWorld(true);
- const wrap=new THREE.Group();wrap.add(root);wrap.visible=false;
+ const wrap=new THREE.Group();wrap.add(root);wrap.rotation.y=Math.PI;wrap.visible=false;
  const bb=new THREE.Box3().setFromObject(root),c=bb.getCenter(new THREE.Vector3());root.worldToLocal(c);
  const flash=mkFlash();flash.scale.setScalar(.22);flash.position.set(c.x,c.y,bb.max.z);root.add(flash);vScene.add(wrap);
  const d=n=>A[n].getClip().duration,sg=n=>({act:A[n],a:0,b:d(n)});
@@ -335,8 +335,8 @@ $('drink').onclick=()=>{drink();$('drink').blur()};
 const toBuf=b=>{const t=atob(b),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer};
 const parse=b=>new Promise((ok,no)=>new THREE.GLTFLoader().parse(toBuf(b),'',ok,no));
 /* place a rifle/SMG viewmodel in the same on-screen box as the pistol (hands and gun together), measured from the model itself */
-function fitView(V){const w=V.wrap;w.position.set(0,0,0);w.scale.setScalar(1);w.updateMatrixWorld(true);
- const bx=new THREE.Box3();w.traverse(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh){o.skeleton.update();bx.union(skinBox(o))}else bx.expandByObject(o)});
+function fitView(V,keep){const w=V.wrap;w.position.set(0,0,0);w.scale.setScalar(1);w.updateMatrixWorld(true);
+ const bx=new THREE.Box3();w.traverse(o=>{if(!o.isMesh)return;if(keep&&!keep(o))return;if(o.isSkinnedMesh){o.skeleton.update();bx.union(skinBox(o))}else bx.expandByObject(o)});
  if(bx.isEmpty())return;
  const sz=bx.getSize(new THREE.Vector3()),c=bx.getCenter(new THREE.Vector3());
  const T=new THREE.Vector3(.05,-.125,-.61),TS=new THREE.Vector3(.94,.41,.92);
