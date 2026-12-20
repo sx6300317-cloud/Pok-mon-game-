@@ -522,13 +522,12 @@ function update(dt){
 const _Y=new THREE.Vector3(0,1,0);
 /* VR: the gun is held still at its normal-mode spot and only leans. The lean pivots around the gun's own centre, so it never drifts. */
 function vrGun(B,dt){
+ if(!cw.cs){cw.wrap.updateMatrixWorld(true);const bx=new THREE.Box3();cw.wrap.children[0].traverse(o=>{if(o.isMesh)bx.expandByObject(o)});cw.cs=cw.wrap.worldToLocal(bx.getCenter(new THREE.Vector3())).multiply(cw.wrap.scale)}
  const k=Math.min(1,dt*9);cw.tl=cw.tl||{x:0,z:0};
  cw.tl.x+=(-TLT.x*.42-cw.tl.x)*k;cw.tl.z+=(-TLT.y*.22-cw.tl.z)*k;
- const Qt=new THREE.Quaternion().setFromEuler(new THREE.Euler(cw.tl.z,0,cw.tl.x,'XYZ'));
- const Q0=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.PI,0));
- const T=new THREE.Vector3(.05,-.125,-.61),b=new THREE.Vector3(B[0],B[1],B[2]);
- cw.wrap.quaternion.copy(Qt).multiply(Q0);
- cw.wrap.position.copy(T).sub(T.clone().sub(b).applyQuaternion(Qt));
+ const Q=new THREE.Quaternion().setFromEuler(new THREE.Euler(cw.tl.z,Math.PI,cw.tl.x,'XYZ'));
+ const G0=new THREE.Vector3(B[0],B[1],B[2]).add(cw.cs.clone().applyAxisAngle(_Y,Math.PI));
+ cw.wrap.quaternion.copy(Q);cw.wrap.position.copy(G0).sub(cw.cs.clone().applyQuaternion(Q));
 }
 function npcShot(e,d){const u=e.userData;const mz=new THREE.Vector3(.3,1.05,.9).applyMatrix4(e.matrixWorld);const tg=new THREE.Vector3(P.x,1.4+P.y,P.z);
  sfx.shot();const f=dfc();if(Math.random()<(d<12?f.hit:f.hit*.66))takeHit(u.T.dm*f.dm,null);
