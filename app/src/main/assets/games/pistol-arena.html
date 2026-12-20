@@ -545,7 +545,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  if(ONLINE)netTick(dt);
  if(ONLINE)rosterTick(dt);
  if(ONLINE&&!playing&&!$('lobby').classList.contains('hide')&&!diedRound){R.clear();return}
- R.clear();R.render(scene,cam);if(cw&&playing){R.clearDepth();R.render(vScene,vCam)}}
+ if(VR&&cw&&playing)cw.wrap.visible=true;R.clear();R.render(scene,cam);if(cw&&playing){R.clearDepth();R.render(vScene,vCam)}}
 /* ---------- touch controls ---------- */
 const joy={x:0,y:0,m:0};let jid=null,lid=null,fid=null,lx=0,ly=0;
 $('pbtn').onclick=()=>{if(playing)$('pause').classList.remove('hide')};
@@ -569,6 +569,9 @@ document.addEventListener('keydown',e=>{if(e.code=='KeyO'&&cw)cw.wrap.rotation.y
 /* ---------- name + mode screens, VR (camera) mode ---------- */
 function onOri(e){if(!VR||playing===false&&gy0===null&&false||e.alpha==null)return;const d=Math.PI/180,q=new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta*d,e.alpha*d,-e.gamma*d,'YXZ'));q.multiply(new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)));const so=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*d;q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-so));const f=new THREE.Euler().setFromQuaternion(q,'YXZ');if(gy0===null)gy0=f.y;if(playing){P.yaw=f.y-gy0;P.pitch=Math.max(-1.45,Math.min(1.45,f.x))}}
 addEventListener('deviceorientation',onOri);
+let stepAvg=9.8,lastStep=0;
+function stepWalk(){if(!VR||!playing||!cw)return;const L=.6,X={v:P.x-Math.sin(P.yaw)*L},Z={v:P.z-Math.cos(P.yaw)*L};collide(X,Z);P.x=Math.max(-S+.5,Math.min(S-.5,X.v));P.z=Math.max(-S+.5,Math.min(S-.5,Z.v));}
+addEventListener('devicemotion',e=>{if(!VR||!playing)return;const a=e.accelerationIncludingGravity||e.acceleration;if(!a)return;const m=Math.hypot(a.x||0,a.y||0,a.z||0);stepAvg=stepAvg*.92+m*.08;const now=performance.now();if(m-stepAvg>1.6&&now-lastStep>380){lastStep=now;stepWalk()}});
 function stopCam(){const v=$('cam');if(v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null}v.style.display='none';AR=false}
 async function startVR(){stopCam();try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}),v=$('cam');v.srcObject=st;await v.play();v.style.display='block';AR=true}catch(e){console.error(e);toast('Camera not available here, so the virtual arena is shown instead')}}
