@@ -337,8 +337,8 @@ function buildDrink(g){const root=g.scene;soften(root);
  rot.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(),f,new THREE.Vector3(0,1,0))).invert();
  root.position.copy(eye).negate();rot.add(root);wrap.add(rot);wrap.scale.setScalar(5);wrap.visible=false;vScene.add(wrap);
  return {wrap,mixer,act,item}}
-function spawnBottle(x,z){if(!DR||pick.filter(p=>p.userData.t=='h').length>=MAXB)return;
- if(x===undefined){for(let i=0;i<30;i++){const a=VR?-P.yaw-Math.PI/2+rnd(-.5,.5):rnd(0,6.28),d=VR?rnd(1.6,2.6):rnd(2.5,4.5);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
+function spawnBottle(x,z,front){if(!DR||pick.filter(p=>p.userData.t=='h').length>=MAXB)return;
+ if(x===undefined){for(let i=0;i<30;i++){const fr=VR||front,a=fr?-P.yaw-Math.PI/2+rnd(-.5,.5):rnd(0,6.28),d=VR?rnd(1.6,2.6):rnd(2.5,4.5);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
    if(Math.abs(x)<S-2&&Math.abs(z)<S-2&&!col.some(c=>Math.abs(x-c.x)<c.hx+.8&&Math.abs(z-c.z)<c.hz+.8))break;x=0;z=8}}
  const m=DR.item.clone(),ring=new THREE.Mesh(new THREE.TorusGeometry(.38,.025,8,32),new THREE.MeshBasicMaterial({color:0x6fe39a}));
  ring.rotation.x=Math.PI/2;ring.position.y=-.55;m.add(ring);const hy=VR?1.25:.85;m.position.set(x,hy,z);m.userData={t:'h',hy,s0:m.scale.x};scene.add(m);pick.push(m)}
@@ -443,8 +443,10 @@ function spawnAt(){if(!ONLINE)return{x:0,z:8,yaw:0};
 function startGame(){ONLINE=!!(NET.sock&&NET.sock.readyState===1&&(NET.role==='host'||NET.joined));diedRound=false;{const ar=VR&&AR;scene.children.forEach(o=>{if(o.isMesh||o.isGroup||o.isLine||o.isPoints)o.visible=!ar});scene.background=ar?null:new THREE.Color(0x0b1420);scene.fog=ar?null:new THREE.Fog(0x0b1420,16,64);gy0=null}PN=($('nm').value.trim()||'Player').slice(0,14);WK=KEYS[sel]||'pistol';W=WEAPONS[WK];cw=VM[WK];Object.values(VM).forEach(v=>v.wrap.visible=v===cw);G={wave:0,score:0,ammo:W.mag,res:W.res,toSpawn:0,bottles:0,sp:0,wait:false,bt:0,cool:0,rl:0,t:0};
  enemies.splice(0).forEach(e=>scene.remove(e));pick.splice(0).forEach(e=>scene.remove(e));const SP=spawnAt();Object.assign(P,{x:SP.x,z:SP.z,y:0,vy:0,yaw:SP.yaw,pitch:0,hp:100,vx:0,vz:0});D=null;if(DR)DR.wrap.visible=false;seg=null;st=cw.idle.a;idleT=0;playSeg('draw',cw.dsp);
  ['menu','over','pause','lobby'].forEach(i=>$(i).classList.add('hide'));$('hud').classList.remove('hide');playing=true;if(ONLINE)banner('FIGHT');else nextWave();hud();lock();if(TOUCH){try{document.documentElement.requestFullscreen().catch(()=>{});screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}}
-function nextWave(){G.wave++;G.toSpawn=ONLINE?0:1+G.wave;G.wait=false;banner('WAVE '+G.wave);spawnBottle()}
-function hud(){$('drink').classList.toggle('hide',!G.bottles);$('bn').textContent=G.bottles;$('sc').textContent=G.score;$('wv').textContent=(ONLINE?'ONLINE':'WAVE '+G.wave)+' · '+PN;$('hp').style[TOUCH?'height':'width']=Math.max(0,P.hp)+'%';$('abf').style.height=G.ammo/W.mag*100+'%';$('hpn').textContent=Math.max(0,Math.ceil(P.hp));$('am').textContent=G.ammo;$('rs').textContent=G.res}
+function nextWave(){G.wave++;G.toSpawn=ONLINE?0:1+G.wave;G.wait=false;banner('WAVE '+G.wave);if(!G.bottles&&!pick.some(p=>p.userData.t=='h'))spawnBottle()}
+const THR={60:false,30:false},BR=1.2;
+function lowHpDrop(){for(const t of [60,30]){if(P.hp<=t&&!THR[t]){THR[t]=true;spawnBottle(undefined,undefined,true)}else if(P.hp>t+10)THR[t]=false}}
+function hud(){lowHpDrop();$('drink').classList.toggle('hide',!G.bottles);$('bn').textContent=G.bottles;$('sc').textContent=G.score;$('wv').textContent=(ONLINE?'ONLINE':'WAVE '+G.wave)+' · '+PN;$('hp').style[TOUCH?'height':'width']=Math.max(0,P.hp)+'%';$('abf').style.height=G.ammo/W.mag*100+'%';$('hpn').textContent=Math.max(0,Math.ceil(P.hp));$('am').textContent=G.ammo;$('rs').textContent=G.res}
 function lock(){AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume();try{const r=$('c').requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement==$('c');if(playing&&!locked&&!P.dead)$('pause').classList.remove('hide');else $('pause').classList.add('hide')});
 $('pause').onclick=()=>{$('pause').classList.add('hide');lock()};
@@ -475,7 +477,7 @@ function shoot(){if(D||G.cool>0||G.rl>0&&segName!='draw')return;if(seg&&segName=
   const o=cam.localToWorld(new THREE.Vector3(.12,-.1,-.6)),ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([o,end]),new THREE.LineBasicMaterial({color:0xffe9a0,transparent:true}));ln.userData.l=.08;scene.add(ln);tracers.push(ln);
   if(G.ammo==0)setTimeout(()=>{if(playing&&G.ammo==0)reload()},350)}
 function kill(e,hd){G.score+=hd?150:100;burst(e.position.clone().setY(1),e.userData.T.c,16,4);sfx.kill();enemies.splice(enemies.indexOf(e),1);scene.remove(e);
- const r=Math.random();if(r>=.3&&r<.45)spawnBottle(e.position.x,e.position.z);if(r<.3){const t='a',m=new THREE.Mesh(new THREE.BoxGeometry(.4,.3,.3),new THREE.MeshStandardMaterial({color:t=='a'?0xffa532:0x2bd96b,emissive:t=='a'?0x663300:0x0a5a20}));m.position.set(e.position.x,.5,e.position.z);m.userData.t=t;scene.add(m);pick.push(m)}hud()}
+ const r=Math.random();if(r>=.3&&r<.34)spawnBottle(e.position.x,e.position.z);if(r<.3){const t='a',m=new THREE.Mesh(new THREE.BoxGeometry(.4,.3,.3),new THREE.MeshStandardMaterial({color:t=='a'?0xffa532:0x2bd96b,emissive:t=='a'?0x663300:0x0a5a20}));m.position.set(e.position.x,.5,e.position.z);m.userData.t=t;scene.add(m);pick.push(m)}hud()}
 /* ---------- update ---------- */
 function collide(x,z,r=.45){col.forEach(c=>{const dx=Math.max(Math.abs(x.v-c.x)-c.hx,0),dz=Math.max(Math.abs(z.v-c.z)-c.hz,0);if(dx*dx+dz*dz<r*r){const ox=x.v-c.x,oz=z.v-c.z;if(Math.abs(ox)/c.hx>Math.abs(oz)/c.hz)x.v=c.x+Math.sign(ox)*(c.hx+r);else z.v=c.z+Math.sign(oz)*(c.hz+r)}})}
 function update(dt){
@@ -499,8 +501,8 @@ function update(dt){
  /* pickups */
  for(let i=pick.length-1;i>=0;i--){const p=pick[i],u=p.userData;p.rotation.y+=dt*2;const dd=Math.hypot(p.position.x-P.x,p.position.z-P.z);
   if(u.t=='h'){
-   if(!u.fall&&dd<.9&&G.bottles>=MAXB){/* full: keep it, don't drop */}
-   else if(!u.fall&&dd<.9){u.fall=true;u.fy=p.position.y}
+   if(!u.fall&&dd<BR&&G.bottles>=MAXB){/* full: keep it, don't drop */}
+   else if(!u.fall&&dd<BR){u.fall=true;u.fy=p.position.y}
    if(u.fall){u.fy=Math.max(.15,u.fy-dt*3.2);p.position.y=u.fy;}
    else{p.position.y=u.hy+Math.sin(performance.now()/300)*.1;const g=dd<2.5?1+(2.5-dd)/2.5*.7:1;p.scale.setScalar(u.s0*g)}
    if(u.fall&&(u.fy<=.16||dd<.35)&&G.bottles<MAXB){G.bottles++;toast(TOUCH?'Health drink picked up. Tap the bottle to drink':'Health drink picked up. Press H to drink');sfx.pick();scene.remove(p);pick.splice(i,1);hud()}
