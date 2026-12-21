@@ -667,28 +667,59 @@ function rosterTick(dt){
  nAll({k:'roster',code:NET.code,list});
 }
 const connStatus=t=>{const e=$('lbConn');if(e)e.textContent=t;setNet(t)};
-function hostRoom(){
- closeNet();const s=NET.sess;hostTries=0;NET.code=1000+Math.floor(Math.random()*9000);NET.roster=null;
- showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
- connStatus('Starting your room…');
- let addr;
- if(BRX){addr='127.0.0.1:8080';try{BRX.start()}catch(e){}}
- else addr=ownAddr();
- if(!addr){connStatus('Type this phone\'s server address in the menu first');return}
- onlineSock(addr,'host',s)}
-function searchHost(sess){
+let joinMiss=0,watchT=null;
+const ipNum=v=>String(v).split('.').reduce((a,x)=>a*256+(+x||0),0);
+/* this phone's own address on the same /24 as another room */
+function myIpFor(other){try{const ips=(BRX&&BRX.ips&&BRX.ips())||[],pre=String(other).split('.').slice(0,3).join('.');return ips.find(ip=>ip.split('.').slice(0,3).join('.')===pre)||''}catch(e){return ''}}
+function findRooms(cb){if(!BRX){cb([]);return}try{BRX.find(found=>cb((found||[]).map(hostAddr).filter(Boolean)))}catch(e){cb([])}}
+/* one room per network: Host and Join both look for an open room first, and join it automatically */
+function findOrStart(sess,mode){
  if(sess!==NET.sess)return;
- connStatus('Searching for the host room on this network…');
- if(!BRX){const a=ownAddr();if(!a){connStatus('Type the host phone\'s address in the menu first');return}onlineSock(a,'join',sess);return}
- BRX.find(found=>{if(sess!==NET.sess)return;
-   const list=(found||[]).map(hostAddr).filter(Boolean);
+ if(!BRX){
+   if(mode==='host'){startOwnRoom(sess);return}
+   const a=ownAddr();if(!a){connStatus('Type the host phone\'s address in the menu first');return}
+   onlineSock(a,'join',sess);return}
+ connStatus(mode==='host'?'Looking for a room on this network…':'Searching for a room on this network…');
+ findRooms(list=>{
+   if(sess!==NET.sess)return;
    if(list.length){onlineSock(list[0],'join',sess);return}
-   connStatus('No host room yet. Ask the hotspot phone to press Host room. Still searching…');
-   setTimeout(()=>searchHost(sess),2000)})}
-function joinRoom(){
- closeNet();const sess=NET.sess;
+   if(mode==='host'){startOwnRoom(sess);return}
+   if(++joinMiss>=2){joinMiss=0;connStatus('No room found, so this phone is opening one…');startOwnRoom(sess);return}
+   connStatus('No room yet. Searching again…');
+   setTimeout(()=>findOrStart(sess,'join'),1500)});
+}
+function startOwnRoom(sess){
+ if(sess!==NET.sess)return;
+ if(BRX){try{BRX.start()}catch(e){}}
+ const addr=BRX?'127.0.0.1:8080':ownAddr();
+ if(!addr){connStatus('Type this phone\'s server address in the menu first');return}
+ connStatus('Opening your room…');
+ onlineSock(addr,'host',sess);
+ watchRoom(sess);
+}
+/* while hosting, look for another room on this network; the lower IP keeps its room, the other joins it */
+function watchRoom(sess){
+ clearTimeout(watchT);
+ watchT=setTimeout(()=>{
+   if(sess!==NET.sess||NET.role!=='host')return;
+   findRooms(list=>{
+     if(sess!==NET.sess||NET.role!=='host')return;
+     const better=list.find(a=>{const ip=a.split(':')[0],me=myIpFor(ip);return me&&ipNum(ip)<ipNum(me)});
+     if(better){closeNet();const s2=NET.sess;connStatus('Joining the room on this network…');onlineSock(better,'join',s2);return}
+     watchRoom(sess)});
+ },8000);
+}
+function hostRoom(){
+ if(NET.role==='host'&&NET.online){connStatus('You are already hosting this room.');return}
+ closeNet();const s=NET.sess;hostTries=0;joinMiss=0;NET.code=1000+Math.floor(Math.random()*9000);NET.roster=null;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
- searchHost(sess)}
+ findOrStart(s,'host')}
+function searchHost(sess){findOrStart(sess,'join')}
+function joinRoom(){
+ if(NET.role==='host'&&NET.online){connStatus('You are hosting this room.');return}
+ closeNet();const sess=NET.sess;joinMiss=0;
+ showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
+ findOrStart(sess,'join')}
 function onlineSock(addr,role,sess){
  const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
  w.onopen=()=>nsend(w,{t:role,fl:1});

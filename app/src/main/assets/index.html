@@ -2585,6 +2585,7 @@ const APP=!!window.GtiHost;
 const AppHost={hub:null,conns:new Map(),scanCb:null,
  start(){if(!APP)return false;
   try{if(!this.hub)this.hub=createMux(createHub({count:5,max:30,port:8080,ips:()=>{try{return JSON.parse(GtiHost.ips())}catch(e){return[]}}}),createNitroHub(),createNitroHub());return GtiHost.start(8080)==='ok'}catch(e){return false}},
+ ips(){try{return JSON.parse(GtiHost.ips())}catch(e){return[]}},
  find(cb){this.scanCb=cb;try{GtiHost.scan(8080)}catch(e){this.scanCb=null;cb([])}}};
 window.__hostEv=(id,ev,text)=>{const H=AppHost;if(!H.hub)return;
  if(ev==='open')H.conns.set(id,H.hub.open(o=>{try{GtiHost.send(id,JSON.stringify(o))}catch(e){}},()=>{try{GtiHost.close(id)}catch(e){}}));
