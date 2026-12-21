@@ -588,14 +588,14 @@ let ONLINE=false,netT=0;
 const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me',code:0,roster:null,rosterAt:0},remotes=new Map();
 const nsend=(w,o)=>{if(w&&w.readyState===1)w.send(JSON.stringify(o))};
 const setNet=t=>{const e=$('net');if(e)e.textContent=t};
-function nAll(d){if(!NET.sock)return;if(NET.role==='host'){for(const [,id] of NET.peers)nsend(NET.sock,{t:'to',to:id,d})}else if(NET.joined&&NET.hostId!==undefined)nsend(NET.sock,{t:'to',to:NET.hostId,d})}
+function nAll(d){if(!NET.sock)return;if(NET.role==='host'){for(const [,id] of NET.peers)nsend(NET.sock,{t:'to',nr:1,id,d})}else if(NET.joined)nsend(NET.sock,{t:'toHost',nr:1,d})}
 function nTo(key,d){if(!NET.sock)return;
-  if(NET.role==='host'){if(key==='h'){nHandle(d,'h');return}const id=NET.peers.get(key);if(id!==undefined)nsend(NET.sock,{t:'to',to:id,d})}
-  else if(NET.joined&&NET.hostId!==undefined)nsend(NET.sock,{t:'to',to:NET.hostId,d})}
+  if(NET.role==='host'){if(key==='h'){nHandle(d,'h');return}const id=NET.peers.get(key);if(id!==undefined)nsend(NET.sock,{t:'to',nr:1,id,d})}
+  else if(NET.joined)nsend(NET.sock,{t:'toHost',nr:1,d})}
 function nFrom(id,d){const key=String(id);
   if(d.to!==undefined){nTo(d.to,d);return}
   nHandle(d,key);const dd=Object.assign({},d,{src:key});
-  for(const [k,pid] of NET.peers)if(k!==key)nsend(NET.sock,{t:'to',to:pid,d:dd})}
+  for(const [k,pid] of NET.peers)if(k!==key)nsend(NET.sock,{t:'to',nr:1,id:pid,d:dd})}
 function nHandle(d,src){
   switch(d.k){
     case 's':upRemote(src,d);break;
@@ -629,7 +629,7 @@ function nConnect(role){
   const sess=++NET.sess;NET.role=role;NET.joined=false;NET.peers.clear();NET.key=role==='host'?'h':'me';dropAll();
   setNet('Connecting to '+a+'…');
   const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+a+'/ws');NET.sock=w;
-  w.onopen=()=>nsend(w,{t:role,fl:1});
+  w.onopen=()=>nsend(w,{t:role,nr:1});
   w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
     if(role==='host'){
       if(m.t==='hosting')setNet('Room open on '+a+'. Friends: Join this server, then press Play.');
@@ -721,32 +721,26 @@ function joinRoom(){
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
  findOrStart(sess,'join')}
 function onlineSock(addr,role,sess){
- const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;NET.hostId=undefined;NET.myId=undefined;
- w.onopen=()=>nsend(w,{t:'join',mode:'net',name:(($('nm').value.trim())||'Player').slice(0,14)});
+ const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
+ w.onopen=()=>nsend(w,{t:role,nr:1});
  w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
-  if(m.t==='welcome'){
-   NET.myId=m.id;
-   if(role==='host'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Press PLAY when everyone is ready.')}
-   else{NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Waiting for the host to press PLAY.')}
-   return}
-  if(m.t==='full'){connStatus('The room is full (30 players).');return}
-  if(m.t==='lobby'){
-   const ids=(m.players||[]).map(p=>p.id);
-   if(role==='host'){NET.peers.clear();for(const id of ids)if(id!==NET.myId)NET.peers.set(String(id),id);lobbyRefresh();return}
-   /* the first player in the room is the host phone; it joined before anyone else */
-   if(NET.hostId===undefined&&ids.length)NET.hostId=Math.min(...ids);
-   if(NET.hostId===NET.myId||(NET.hostId!==undefined&&!ids.includes(NET.hostId))){leaveOnline('The host left the room.');return}
-   lobbyRefresh();return}
-  if(m.t==='left'){const k=String(m.id);
-   if(role!=='host'&&m.id===NET.hostId){leaveOnline('The host left the room.');return}
-   NET.peers.delete(k);dropRemote(k);lobbyRefresh();return}
-  if(m.t==='from'){if(role==='host')nFrom(m.from,m.d);else nHandle(m.d,m.d.src||'h');return}
- };
+  if(role==='host'){
+   if(m.t==='hosting'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Press PLAY when everyone is ready.')}
+   else if(m.t==='peer'){NET.peers.set(String(m.id),m.id);lobbyRefresh()}
+   else if(m.t==='from')nFrom(m.id,m.d);
+   else if(m.t==='gone'){const k=String(m.id);NET.peers.delete(k);dropRemote(k);lobbyRefresh()}
+  }else{
+   if(m.t==='waiting'){NET.sess++;try{w.close()}catch(e){}NET.sock=null;connStatus('No host room yet. Ask the hotspot phone to press Host room. Still searching…');const s2=NET.sess;setTimeout(()=>searchHost(s2),2000)}
+   else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Waiting for the host to press PLAY.')}
+   else if(m.t==='from')nHandle(m.d,m.d.src||'h');
+   else if(m.t==='hostgone')leaveOnline('The host left the room.');
+  }};
  w.onclose=()=>{if(sess!==NET.sess)return;
   if(NET.online){leaveOnline('Lost connection to the room.');return}
   if(role==='host'){
    if(BRX&&hostTries++<8){connStatus('Starting the room server… (try '+hostTries+' of 8)');setTimeout(()=>{if(sess===NET.sess)onlineSock(addr,'host',sess)},1000);return}
    connStatus('Could not start the room on this phone. Close other apps that use port 8080, then press Host room again.');return}
+  // a join socket dropped before joining: keep searching while the lobby is open
   setTimeout(()=>{if(sess===NET.sess)searchHost(sess)},2000);
  };
 }
