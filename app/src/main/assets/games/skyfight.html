@@ -71,7 +71,7 @@ tr.me td{color:var(--gold);font-weight:700}
   <p class="note" id="msg">Joins a room on this network automatically. If no room is open, it opens one for others.</p>
   <button class="big" id="solo">Play alone</button>
   <div class="row"><button id="host">Host room</button><button id="join">Join room</button></div>
-  <button class="ghost" id="ctlOpen">Controls</button>
+  <button class="ghost" id="ctlOpen">Controls</button><button class="ghost" id="gfx">Graphics: Auto</button>
  </section>
 
  <section class="scr" id="scr-join" hidden>
@@ -130,7 +130,32 @@ tr.me td{color:var(--gold);font-weight:700}
 </script>
 <script>
 const $=i=>document.getElementById(i),V=(x,y,z)=>new THREE.Vector3(x,y,z),R=Math.random;
-const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(ren.domElement);
+const ren=new THREE.WebGLRenderer({antialias:true});/* ====== PERFKIT: adaptive quality. High graphics stay on; resolution and shadows drop only while frames are slow ====== */
+const PerfKit=(()=>{
+ const CAP={low:1,medium:1.5,high:2},ORDER=['auto','high','medium','low'];
+ const lowEnd=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<=3;
+ const dpr=Math.min(devicePixelRatio||1,2);
+ let R=null,key='pk-gfx',mode='auto',scale=1,floor=.6,q='high',acc=0,n=0,last=0,onScale=null,onQuality=null;
+ const save=()=>{try{localStorage.setItem(key,mode)}catch(e){}};
+ function setScale(s){s=Math.max(floor,Math.min(dpr,s));if(R&&Math.abs(s-scale)>.01){scale=s;R.setPixelRatio(s);onScale&&onScale(s)}}
+ function setQ(v){if(v!==q){q=v;onQuality&&onQuality(v)}}
+ function setMode(m){mode=m;save();acc=0;n=0;if(m==='auto'){setQ('high');return}setScale(Math.min(CAP[m],dpr));setQ(m==='low'?'low':'high')}
+ return{
+  init(o){R=o.renderer;key=o.key||key;onScale=o.onScale||null;onQuality=o.onQuality||null;floor=o.floor||floor;
+   try{const v=localStorage.getItem(key);if(ORDER.includes(v))mode=v}catch(e){}
+   scale=mode==='auto'?Math.min(dpr,lowEnd?1.25:1.5):Math.min(dpr,CAP[mode]);R.setPixelRatio(scale)},
+  frame(now){if(!R)return;if(!last){last=now;return}acc+=now-last;last=now;if(++n<45)return;
+   const avg=acc/n;acc=0;n=0;
+   if(mode!=='auto'){setScale(Math.min(CAP[mode],dpr));setQ(mode==='low'?'low':'high');return}
+   if(avg>33){if(scale>floor+.01)setScale(scale*.85);else setQ('low')}
+   else if(avg<20){if(q==='low')setQ('high');else setScale(scale*1.08)}},
+  setFloor(f){floor=f;setScale(scale)},
+  cycle(){setMode(ORDER[(ORDER.indexOf(mode)+1)%ORDER.length]);return mode},
+  label(){return mode[0].toUpperCase()+mode.slice(1)},
+  quality(){return q}
+ }
+})();
+PerfKit.init({renderer:ren,key:'sky-gfx',floor:.6,onScale:()=>size()});document.body.prepend(ren.domElement);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,1,2,30000);
 scene.fog=new THREE.FogExp2(0xa9c4dc,.00011);
 const sunDir=V(.5,.45,-.6).normalize();
@@ -514,11 +539,12 @@ h.fillStyle='#ff4a3d';for(const f of foes){const dx=f.m.position.x-me.position.x
 for(const f of foes){const s=screen(f.m.position),d=f.m.position.distanceTo(me.position);if(s){h.strokeStyle=f==target&&lock>=1?'#ff5544':'#8fffd0';h.strokeRect(s[0]-16,s[1]-16,32,32);h.fillText((f.name?f.name+' ':'')+Math.round(d)+' m',s[0]-16,s[1]+30);
 if(f==target){const lead=screen(f.m.position.clone().addScaledVector(fwd(f.m),105*d/1400));if(lead)ring(lead[0],lead[1],6);if(lock>=1)h.fillText('LOCK',s[0]-16,s[1]-22)}}
 else{const l=f.m.position.clone().applyMatrix4(cam.matrixWorldInverse),a=Math.atan2(-l.y,l.x),r=Math.min(W,H)*.36;h.save();h.translate(x+Math.cos(a)*r,y+Math.sin(a)*r);h.rotate(a);h.fillStyle='#ff4a3d';h.beginPath();h.moveTo(14,0);h.lineTo(-8,9);h.lineTo(-8,-9);h.fill();h.restore()}}}
+$('gfx').textContent='Graphics: '+PerfKit.label();$('gfx').onclick=()=>{PerfKit.cycle();$('gfx').textContent='Graphics: '+PerfKit.label()};
 ensureMe();layout();show('main');
 let last=performance.now();
 const BACK_CAM=V(0,12,55);
 ren.setAnimationLoop(t=>{
- const dt=Math.min(.05,(t-last)/1000);last=t;
+ PerfKit.frame(t);const dt=Math.min(.05,(t-last)/1000);last=t;
  if(on&&(!editing||NET.role))step(dt);
  netTick(dt,t);
  const scope=on&&!!keys.KeyZ,back=on&&!!keys.KeyV&&!scope;
