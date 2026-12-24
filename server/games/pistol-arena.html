@@ -69,7 +69,7 @@ body.touch .br{bottom:auto;top:2vmin;right:3vmin;font-size:4vmin}
  <div class="row" id="cards"></div>
  <small style="opacity:.55;font-size:1.8vmin">"Animated Scar" model by JUST (Sketchfab), CC BY 4.0 · Drinking animation by Amine.Elouneg (label changed), CC BY 4.0</small>
  <button class="ghost" id="gfx" style="width:auto;margin:6px auto;display:block">Graphics: Auto</button><div class="btns"><button class="b play" id="play" disabled>Loading…</button>
-  <div class="col"><button class="b sm" id="host">👥 Host room</button><button class="b sm or" id="join">Join room</button></div></div><div class="col" style="align-items:center"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.</small></div>
+  <div class="col"><button class="b sm" id="host">👥 Host room</button><button class="b sm or" id="join">Join room</button></div></div><div class="col" style="align-items:center"><input id="rcode" inputmode="numeric" maxlength="4" placeholder="ROOM CODE" autocomplete="off" style="font:inherit;width:9em;text-align:center;padding:.8vmin 3vmin;border:2px solid #2c5870;border-radius:99px;background:#122436;color:var(--cy);letter-spacing:.2em"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.</small></div>
 </div>
 <div id="hud" class="hide">
  <div id="dmg"></div><div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit"></div>
@@ -617,20 +617,27 @@ $('mv').onclick=async()=>{VR=true;await startVR();$('ms').classList.add('hide');
 
 /* ---------- online: same relay server as Street Strike (the host routes every message) ---------- */
 let ONLINE=false,netT=0;
-const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me',code:0,roster:null,rosterAt:0},remotes=new Map();
+const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me',code:0,roster:null,rosterAt:0,ok:new Set(),readyS:new Set(),going:false},remotes=new Map();
 const nsend=(w,o)=>{if(w&&w.readyState===1)w.send(JSON.stringify(o))};
 const setNet=t=>{const e=$('net');if(e)e.textContent=t};
-function nAll(d){if(!NET.sock)return;if(NET.role==='host'){for(const [,id] of NET.peers)nsend(NET.sock,{t:'to',nr:1,id,d})}else if(NET.joined)nsend(NET.sock,{t:'toHost',nr:1,d})}
+function nAll(d){if(!NET.sock)return;if(NET.role==='host'){for(const [k,id] of NET.peers)if(NET.ok.has(k))nsend(NET.sock,{t:'to',nr:1,id,d})}else if(NET.joined)nsend(NET.sock,{t:'toHost',nr:1,d})}
 function nTo(key,d){if(!NET.sock)return;
   if(NET.role==='host'){if(key==='h'){nHandle(d,'h');return}const id=NET.peers.get(key);if(id!==undefined)nsend(NET.sock,{t:'to',nr:1,id,d})}
   else if(NET.joined)nsend(NET.sock,{t:'toHost',nr:1,d})}
 function nFrom(id,d){const key=String(id);
+  if(d.k==='code'){nHandle(d,key);return}
+  if(NET.role==='host'&&!NET.ok.has(key))return;
   if(d.to!==undefined){nTo(d.to,d);return}
   nHandle(d,key);const dd=Object.assign({},d,{src:key});
-  for(const [k,pid] of NET.peers)if(k!==key)nsend(NET.sock,{t:'to',nr:1,id:pid,d:dd})}
+  for(const [k,pid] of NET.peers)if(k!==key&&NET.ok.has(k))nsend(NET.sock,{t:'to',nr:1,id:pid,d:dd})}
 function nHandle(d,src){
   switch(d.k){
     case 's':upRemote(src,d);break;
+    case 'code':if(NET.role==='host'){if(String(d.code)===String(NET.code)){NET.ok.add(src);nTo(src,{k:'codeok'});lobbyRefresh()}else nTo(src,{k:'codebad'})}break;
+    case 'codeok':if(NET.role==='join'&&!NET.codeOK){NET.codeOK=true;enterLobby('Joined room '+NET.want+'. Press PLAY when you are ready.')}break;
+    case 'codebad':if(NET.role==='join')connStatus('Wrong room code');break;
+    case 'ready':if(NET.role==='host'){NET.readyS.add(src);checkReady()}break;
+    case 'go':if(NET.role==='join')runCountdown();break;
     case 'hit':if(d.to===NET.key)takeHit(d.dmg,d.by);break;
     case 'kill':if(d.to===NET.key&&G){G.score+=100;hud();banner('KILL');sfx.kill()}break;
     case 'roster':if(NET.role==='join'){NET.roster=d.list||[];NET.rosterAt=performance.now();NET.code=d.code;}break;
@@ -727,7 +734,6 @@ function startOwnRoom(sess){
  if(!addr){connStatus('Type this phone\'s server address in the menu first');return}
  connStatus('Opening your room…');
  onlineSock(addr,'host',sess);
- watchRoom(sess);
 }
 /* while hosting, look for another room on this network; the lower IP keeps its room, the other joins it */
 function watchRoom(sess){
@@ -743,15 +749,26 @@ function watchRoom(sess){
 }
 function hostRoom(){
  if(NET.role==='host'&&NET.online){connStatus('You are already hosting this room.');return}
- closeNet();const s=NET.sess;hostTries=0;joinMiss=0;NET.code=1000+Math.floor(Math.random()*9000);NET.roster=null;
+ closeNet();const s=NET.sess;hostTries=0;NET.code=String(1000+Math.floor(Math.random()*9000));NET.roster=null;NET.ok=new Set();NET.readyS=new Set();NET.going=false;
+ document.querySelector('.lbK').textContent='ROOM CODE '+NET.code;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
- findOrStart(s,'host')}
-function searchHost(sess){findOrStart(sess,'join')}
+ startOwnRoom(s)}
+function searchHost(sess){}
 function joinRoom(){
  if(NET.role==='host'&&NET.online){connStatus('You are hosting this room.');return}
- closeNet();const sess=NET.sess;joinMiss=0;
+ const code=($('rcode').value||'').trim();
+ if(!/^\d{4}$/.test(code)){connStatus('Enter the 4-digit room code first');return}
+ closeNet();const sess=NET.sess;NET.want=code;NET.code=code;NET.ok=new Set();NET.readyS=new Set();NET.going=false;
+ document.querySelector('.lbK').textContent='ROOM CODE '+code;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
- findOrStart(sess,'join')}
+ connStatus('Searching for room '+code+' on this network…');
+ findRooms(list=>{if(sess!==NET.sess)return;if(!list.length){connStatus('No room found on this network');return}tryRoom(list,0,sess)})}
+/* try each open room on the network; a room is accepted only if the host confirms the code */
+function tryRoom(list,i,sess){
+ if(sess!==NET.sess)return;
+ if(i>=list.length){leaveOnline('Wrong room code, or the room is not open');return}
+ NET.codeOK=false;onlineSock(list[i],'join',sess);
+ setTimeout(()=>{if(sess!==NET.sess||NET.codeOK)return;NET.sess++;try{NET.sock.close()}catch(e){}tryRoom(list,i+1,NET.sess)},3500)}
 function onlineSock(addr,role,sess){
  const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
  w.onopen=()=>nsend(w,{t:role,nr:1});
@@ -760,10 +777,10 @@ function onlineSock(addr,role,sess){
    if(m.t==='hosting'){NET.role='host';NET.key='h';hostTries=0;enterLobby('Room open. Press PLAY when everyone is ready.')}
    else if(m.t==='peer'){NET.peers.set(String(m.id),m.id);lobbyRefresh()}
    else if(m.t==='from')nFrom(m.id,m.d);
-   else if(m.t==='gone'){const k=String(m.id);NET.peers.delete(k);dropRemote(k);lobbyRefresh()}
+   else if(m.t==='gone'){const k=String(m.id);NET.peers.delete(k);NET.ok.delete(k);NET.readyS.delete(k);dropRemote(k);lobbyRefresh()}
   }else{
-   if(m.t==='waiting'){NET.sess++;try{w.close()}catch(e){}NET.sock=null;connStatus('No host room yet. Ask the hotspot phone to press Host room. Still searching…');const s2=NET.sess;setTimeout(()=>searchHost(s2),2000)}
-   else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);enterLobby('Joined the room. Waiting for the host to press PLAY.')}
+   if(m.t==='waiting'){/* no room on this phone; the room search moves on */}
+   else if(m.t==='joined'){NET.role='join';NET.joined=true;NET.key=String(m.id);connStatus('Checking room code…');nsend(w,{t:'toHost',nr:1,d:{k:'code',code:NET.want}})}
    else if(m.t==='from')nHandle(m.d,m.d.src||'h');
    else if(m.t==='hostgone')leaveOnline('The host left the room.');
   }};
@@ -810,8 +827,12 @@ function lobbyRefresh(){
  if(!$('lbStart').disabled&&lobbyFeed.length)$('lbs').textContent=lobbyFeed[0];
 }
 setInterval(()=>{if(!$('lobby').classList.contains('hide'))lobbyRefresh()},500);
-$('lbStart').onclick=()=>{if(!NET.online)return;let n=5;$('lbStart').disabled=true;$('lbs').textContent='Starting in '+n;
- const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);$('lbStart').disabled=false;showLobby(false);startGame()}else $('lbs').textContent='Starting in '+n},1000)};
+function runCountdown(){let n=5;$('lbStart').disabled=true;$('lbs').textContent='Starting in '+n;
+ const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);$('lbStart').disabled=false;NET.readyS.clear();NET.going=false;showLobby(false);startGame()}else $('lbs').textContent='Starting in '+n},1000)}
+function checkReady(){if(NET.going||!NET.readyS.has('h'))return;for(const k of NET.ok)if(!NET.readyS.has(k))return;NET.going=true;nAll({k:'go'});runCountdown()}
+$('lbStart').onclick=()=>{if(!NET.online)return;
+ if(NET.role==='host'){NET.readyS.add('h');$('lbStart').disabled=true;$('lbs').textContent='Waiting for players to press PLAY…';checkReady();return}
+ nAll({k:'ready'});$('lbStart').disabled=true;$('lbs').textContent='Waiting for the host to start…'};
 $('lbMenu').onclick=()=>leaveOnline('Left the room.');
 loadGun();requestAnimationFrame(loop);
 </script>
