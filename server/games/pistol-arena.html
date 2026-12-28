@@ -677,7 +677,7 @@ function nConnect(role){
   if(NET.sock){try{NET.sock.close()}catch(e){}}
   const sess=++NET.sess;NET.role=role;NET.joined=false;NET.peers.clear();NET.key=role==='host'?'h':'me';dropAll();
   setNet('Connecting to '+a+'…');
-  const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+a+'/ws');NET.sock=w;
+  const w=new WebSocket(wsScheme()+a+'/ws');NET.sock=w;
   w.onopen=()=>nsend(w,{t:role,nr:1});
   w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
     if(role==='host'){
@@ -698,6 +698,8 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 /* ---------- online: automatic join or host, lobby, spectate ---------- */
 const BRX=(()=>{try{return parent!==window&&parent.AppHost&&parent.AppHost.nrOK?parent.AppHost:null}catch(e){return null}})();
 let diedRound=false,specKey=null;
+/* the phone's own server speaks plain ws:// even though the app page is https; only a real https site uses wss:// */
+function wsScheme(){return BRX?'ws://':(/^https:/.test(location.protocol)?'wss://':'ws://')}
 const hostAddr=h0=>{let h=String(h0).replace(/^[a-z]+:\/\//i,'').replace(/[\/?#].*$/,'');if(!h)return '';if(!/:\d+$/.test(h))h+=':8080';return h};
 function ownAddr(){let a=($('srv').value||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/[\/?#].*$/,'');if(!a&&/^https?:/.test(location.protocol))a=location.host;if(a&&!/:\d+$/.test(a)&&!/^https?:/.test(location.protocol))a+=':8080';try{if(a)localStorage.setItem('pa-srv',a)}catch(e){}return a}
 function closeNet(){NET.sess++;try{if(NET.sock)NET.sock.close()}catch(e){}NET.sock=null;NET.role=null;NET.joined=false;NET.online=false;NET.peers.clear();dropAll()}
@@ -789,7 +791,7 @@ function tryRoom(list,i,sess){
  NET.codeOK=false;onlineSock(list[i],'join',sess);
  setTimeout(()=>{if(sess!==NET.sess||NET.codeOK)return;NET.sess++;try{NET.sock.close()}catch(e){}tryRoom(list,i+1,NET.sess)},3500)}
 function onlineSock(addr,role,sess){
- const w=new WebSocket((/^https:/.test(location.protocol)?'wss://':'ws://')+addr+'/ws');NET.sock=w;
+ const w=new WebSocket(wsScheme()+addr+'/ws');NET.sock=w;
  w.onopen=()=>nsend(w,{t:role,nr:1});
  w.onmessage=ev=>{if(sess!==NET.sess)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}
   if(role==='host'){
