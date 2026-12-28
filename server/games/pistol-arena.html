@@ -69,7 +69,7 @@ body.touch .br{bottom:auto;top:2vmin;right:3vmin;font-size:4vmin}
  <div class="row" id="cards"></div>
  <small style="opacity:.55;font-size:1.8vmin">"Animated Scar" model by JUST (Sketchfab), CC BY 4.0 · Drinking animation by Amine.Elouneg (label changed), CC BY 4.0</small>
  <button class="ghost" id="gfx" style="width:auto;margin:6px auto;display:block">Graphics: Auto</button><div class="btns"><button class="b play" id="play" disabled>Loading…</button>
-  <div class="col"><button class="b sm" id="host">👥 Host room</button><button class="b sm or" id="join">Join room</button></div></div><div class="col" style="align-items:center"><input id="rcode" inputmode="numeric" maxlength="4" placeholder="ROOM CODE" autocomplete="off" style="font:inherit;width:9em;text-align:center;padding:.8vmin 3vmin;border:2px solid #2c5870;border-radius:99px;background:#122436;color:var(--cy);letter-spacing:.2em"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.</small></div>
+  <div class="col"><button class="b sm" id="host">👥 Host room</button><button class="b sm or" id="join">Join room</button></div></div><div class="col" style="align-items:center"><input id="srv" placeholder="Server, e.g. 192.168.43.1:8080" autocomplete="off" style="user-select:text;-webkit-user-select:text;font:inherit;font-size:clamp(14px,2.4vmin,22px);text-align:center;color:var(--cy);background:#122436;border:2px solid #2c5870;border-radius:99px;padding:.8vmin 3vmin;outline:none;width:min(80vw,420px)"><small id="net" style="opacity:.75;font-size:2vmin;text-align:center">Solo: press Play. Online: the hotspot phone presses Host room, the others press Join room.</small></div>
 </div>
 <div id="hud" class="hide">
  <div id="dmg"></div><div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit"></div>
@@ -471,7 +471,12 @@ function startGame(){ONLINE=!!(NET.sock&&NET.sock.readyState===1&&(NET.role==='h
  enemies.splice(0).forEach(e=>scene.remove(e));pick.splice(0).forEach(e=>scene.remove(e));const SP=spawnAt();Object.assign(P,{x:SP.x,z:SP.z,y:0,vy:0,yaw:SP.yaw,pitch:0,hp:100,vx:0,vz:0});D=null;if(DR)DR.wrap.visible=false;seg=null;st=cw.idle.a;idleT=0;playSeg('draw',cw.dsp);
  ['menu','over','pause','lobby'].forEach(i=>$(i).classList.add('hide'));$('hud').classList.remove('hide');playing=true;if(ONLINE)banner('FIGHT');else nextWave();hud();lock();if(TOUCH){try{document.documentElement.requestFullscreen().catch(()=>{});screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}}
 function frontSpot(){const a=-P.yaw-Math.PI/2+rnd(-.5,.5),d=rnd(1.5,2.5);return{x:P.x+Math.cos(a)*d,z:P.z+Math.sin(a)*d}}
-function makeMag(){const g=new THREE.Group();
+let MAG_TPL=null;
+fetch('models/ak_magazine.glb').then(r=>r.arrayBuffer()).then(buf=>new Promise((ok,no)=>new THREE.GLTFLoader().parse(buf,'',ok,no))).then(gl=>{
+ const sc=gl.scene;const sz=new THREE.Box3().setFromObject(sc).getSize(new THREE.Vector3());
+ sc.scale.setScalar(.22/Math.max(sz.x,sz.y,sz.z,1e-6));const c=new THREE.Box3().setFromObject(sc).getCenter(new THREE.Vector3());sc.position.sub(c);
+ const w=new THREE.Group();w.add(sc);MAG_TPL=w}).catch(()=>{});
+function makeMag(){if(MAG_TPL)return MAG_TPL.clone();const g=new THREE.Group();
  g.add(new THREE.Mesh(new THREE.BoxGeometry(.12,.2,.06),new THREE.MeshStandardMaterial({color:0x3a3f47,roughness:.4,metalness:.7})));
  const band=new THREE.Mesh(new THREE.BoxGeometry(.125,.04,.065),new THREE.MeshStandardMaterial({color:0xffc233,emissive:0x553300,roughness:.3,metalness:.5}));band.position.y=-.06;g.add(band);
  for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.05,8),new THREE.MeshStandardMaterial({color:0xd9a441,metalness:.9,roughness:.2}));b.position.set(-.03+i*.03,.125,0);g.add(b)}
@@ -633,7 +638,7 @@ function nFrom(id,d){const key=String(id);
 function nHandle(d,src){
   switch(d.k){
     case 's':upRemote(src,d);break;
-    case 'code':if(NET.role==='host'){if(String(d.code)===String(NET.code)){NET.ok.add(src);nTo(src,{k:'codeok'});lobbyRefresh()}else nTo(src,{k:'codebad'})}break;
+    case 'code':if(NET.role==='host'){NET.ok.add(src);nTo(src,{k:'codeok'});lobbyRefresh()}break;
     case 'codeok':if(NET.role==='join'&&!NET.codeOK){NET.codeOK=true;enterLobby('Joined room '+NET.want+'. Press PLAY when you are ready.')}break;
     case 'codebad':if(NET.role==='join')connStatus('Wrong room code');break;
     case 'ready':if(NET.role==='host'){NET.readyS.add(src);checkReady()}break;
@@ -749,24 +754,20 @@ function watchRoom(sess){
 }
 function hostRoom(){
  if(NET.role==='host'&&NET.online){connStatus('You are already hosting this room.');return}
- closeNet();const s=NET.sess;hostTries=0;NET.code=String(1000+Math.floor(Math.random()*9000));NET.roster=null;NET.ok=new Set();NET.readyS=new Set();NET.going=false;
- document.querySelector('.lbK').textContent='ROOM CODE '+NET.code;
- showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
+ closeNet();const s=NET.sess;hostTries=0;NET.roster=null;NET.ok=new Set();NET.readyS=new Set();NET.going=false;
+  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
  startOwnRoom(s)}
 function searchHost(sess){}
 function joinRoom(){
  if(NET.role==='host'&&NET.online){connStatus('You are hosting this room.');return}
- const code=($('rcode').value||'').trim();
- if(!/^\d{4}$/.test(code)){connStatus('Enter the 4-digit room code first');return}
- closeNet();const sess=NET.sess;NET.want=code;NET.code=code;NET.ok=new Set();NET.readyS=new Set();NET.going=false;
- document.querySelector('.lbK').textContent='ROOM CODE '+code;
+ closeNet();const sess=NET.sess;NET.want='';NET.ok=new Set();NET.readyS=new Set();NET.going=false;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
- connStatus('Searching for room '+code+' on this network…');
- findRooms(list=>{if(sess!==NET.sess)return;if(!list.length){connStatus('No room found on this network');return}tryRoom(list,0,sess)})}
+ connStatus('Searching for a room on this network…');
+ findRooms(list=>{if(sess!==NET.sess)return;if(!list.length){leaveOnline('No room found on this network');return}tryRoom(list,0,sess)})}
 /* try each open room on the network; a room is accepted only if the host confirms the code */
 function tryRoom(list,i,sess){
  if(sess!==NET.sess)return;
- if(i>=list.length){leaveOnline('Wrong room code, or the room is not open');return}
+ if(i>=list.length){leaveOnline('Could not join the room');return}
  NET.codeOK=false;onlineSock(list[i],'join',sess);
  setTimeout(()=>{if(sess!==NET.sess||NET.codeOK)return;NET.sess++;try{NET.sock.close()}catch(e){}tryRoom(list,i+1,NET.sess)},3500)}
 function onlineSock(addr,role,sess){
