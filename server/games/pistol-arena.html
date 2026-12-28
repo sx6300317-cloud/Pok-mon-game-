@@ -644,7 +644,7 @@ function nHandle(d,src){
   switch(d.k){
     case 's':upRemote(src,d);break;
     case 'code':if(NET.role==='host'){NET.ok.add(src);nTo(src,{k:'codeok'});lobbyRefresh()}break;
-    case 'codeok':if(NET.role==='join'&&!NET.codeOK){NET.codeOK=true;enterLobby('Joined room '+NET.want+'. Press PLAY when you are ready.')}break;
+    case 'codeok':if(NET.role==='join'&&!NET.codeOK){NET.codeOK=true;enterLobby('Joined the room. Press PLAY when you are ready.')}break;
     case 'codebad':if(NET.role==='join')connStatus('Wrong room code');break;
     case 'ready':if(NET.role==='host'){NET.readyS.add(src);checkReady()}break;
     case 'go':if(NET.role==='join')runCountdown();break;
@@ -768,7 +768,20 @@ function joinRoom(){
  closeNet();const sess=NET.sess;NET.want='';NET.ok=new Set();NET.readyS=new Set();NET.going=false;
  showLobby(true);$('lbStart').disabled=true;lobbyRefresh();
  connStatus('Searching for a room on this network…');
- findRooms(list=>{if(sess!==NET.sess)return;if(!list.length){leaveOnline('No room found on this network');return}tryRoom(list,0,sess)})}
+ findOrJoin(sess,0)}
+/* join: a room on this network first, else the server this page came from (or the typed address); repeats until a room appears */
+function typedAddr(){return hostAddr(($('srv').value||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/[\/?#].*$/,''))}
+function findOrJoin(sess,tries){
+ if(sess!==NET.sess)return;
+ findRooms(list=>{
+   if(sess!==NET.sess)return;
+   const own=BRX?(($('srv').value||'').trim()?typedAddr():''):ownAddr();
+   const cand=list.length?list[0]:own;
+   if(cand){connStatus(list.length?'Room found on this network. Joining…':'Joining the server…');onlineSock(cand,'join',sess);return}
+   if(!BRX&&!own){connStatus('Type the server address in the menu first, e.g. 192.168.43.1:8080');return}
+   connStatus('No room yet. Searching again… ('+(tries+1)+')');
+   setTimeout(()=>findOrJoin(sess,tries+1),2500)});
+}
 /* try each open room on the network; a room is accepted only if the host confirms the code */
 function tryRoom(list,i,sess){
  if(sess!==NET.sess)return;
@@ -796,7 +809,7 @@ function onlineSock(addr,role,sess){
    if(BRX&&hostTries++<8){connStatus('Starting the room server… (try '+hostTries+' of 8)');setTimeout(()=>{if(sess===NET.sess)onlineSock(addr,'host',sess)},1000);return}
    connStatus('Could not start the room on this phone. Close other apps that use port 8080, then press Host room again.');return}
   // a join socket dropped before joining: keep searching while the lobby is open
-  setTimeout(()=>{if(sess===NET.sess)searchHost(sess)},2000);
+  setTimeout(()=>{if(sess===NET.sess)findOrJoin(sess,0)},2000);
  };
 }
 function specTarget(){
