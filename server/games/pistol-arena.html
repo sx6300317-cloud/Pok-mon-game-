@@ -354,8 +354,7 @@ function buildAR(g){const root=g.scene;soften(root);
  VM.ar={wrap,mixer,flash,acts:Object.values(A),base:[0,0,0],dsp:1,fsp:1.6,rsp:1.35,idle:{act:A.Idle,a:.07,b:C.Idle.duration,loop:true},segs:{draw:sg('Take'),fire:sg('Shoot'),reload:sg('Reload'),reloadEmpty:sg('Reload')}}}
 /* ---------- health drink ---------- */
 let DR=null,D=null;const MAXB=3;
-function buildDrink(g){const root=g.scene;/* the first-person view shows only the bottle: hide the model's own hands and sleeves */
- root.traverse(o=>{if(o.isMesh&&o.material&&/^(v_hands|sleeve_diffuse|glass|watch_diffuse|blue_light_001|green_light_001|red_light_001)$/.test(o.material.name))o.visible=false});soften(root);
+function buildDrink(g){const root=g.scene;soften(root);
  const mixer=new THREE.AnimationMixer(root),act=mixer.clipAction(g.animations[0]);act.play();act.paused=true;
  /* the floating pickup reuses the bottle meshes without their skeleton */
  const item=new THREE.Group(),s=.8/7.214;
@@ -526,7 +525,7 @@ function shoot(){if(D||G.cool>0||G.rl>0&&segName!='draw')return;if(seg&&segName=
   const o=cam.localToWorld(new THREE.Vector3(.12,-.1,-.6)),ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([o,end]),new THREE.LineBasicMaterial({color:0xffe9a0,transparent:true}));ln.userData.l=.08;scene.add(ln);tracers.push(ln);
   if(G.ammo==0)setTimeout(()=>{if(playing&&G.ammo==0)reload()},350)}
 function kill(e,hd){G.score+=hd?150:100;burst(e.position.clone().setY(1),e.userData.T.c,16,4);sfx.kill();enemies.splice(enemies.indexOf(e),1);scene.remove(e);
- const r=Math.random();if(r>=.3&&r<.32)spawnBottle();if(r>=.32&&r<.42)spawnMag();if(r<.3){const t='a',m=new THREE.Mesh(new THREE.BoxGeometry(.4,.3,.3),new THREE.MeshStandardMaterial({color:t=='a'?0xffa532:0x2bd96b,emissive:t=='a'?0x663300:0x0a5a20}));const fs=frontSpot();m.position.set(fs.x,.5,fs.z);m.userData.t=t;scene.add(m);pick.push(m)}hud()}
+ const r=Math.random();if(r>=.3&&r<.32)spawnBottle();if(r>=.32&&r<.42)spawnMag();if(r<.3&&DR&&(MAG_TPL||MAG_FAIL)){const hy=VR?1.25:.85,m=makeMag(),fs=frontSpot();m.position.set(fs.x,hy,fs.z);m.userData={t:'a',hy};scene.add(m);pick.push(m)}hud()}
 /* ---------- update ---------- */
 function collide(x,z,r=.45){col.forEach(c=>{const dx=Math.max(Math.abs(x.v-c.x)-c.hx,0),dz=Math.max(Math.abs(z.v-c.z)-c.hz,0);if(dx*dx+dz*dz<r*r){const ox=x.v-c.x,oz=z.v-c.z;if(Math.abs(ox)/c.hx>Math.abs(oz)/c.hz)x.v=c.x+Math.sign(ox)*(c.hx+r);else z.v=c.z+Math.sign(oz)*(c.hz+r)}})}
 function update(dt){
