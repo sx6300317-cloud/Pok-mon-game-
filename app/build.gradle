@@ -16,7 +16,8 @@ android {
         targetSdk 34
         versionCode = appVersionCode
         versionName '1.0'
-        resValue 'string', 'app_name', shooter ? 'শুটিং গেম' : 'অল গেম'
+        resValue 'string', 'app_name', shooter ? 'Shooting Game' : 'অল গেম'
+        manifestPlaceholders = [appIcon: shooter ? '@mipmap/shooter_launcher' : '@mipmap/ic_launcher']
     }
 
     sourceSets {
@@ -24,6 +25,10 @@ android {
             assets.srcDirs = shooter
                 ? [rootProject.file(project.findProperty('shooterAssets') ?: 'shooter-assets').absolutePath]
                 : ['src/main/assets']
+            // শুটিং গেমের লোগো (আলাদা নাম, মূল লোগোর সাথে সংঘর্ষ হয় না)
+            res.srcDirs = shooter
+                ? ['src/main/res', rootProject.file('shooter-res').absolutePath]
+                : ['src/main/res']
         }
     }
 
