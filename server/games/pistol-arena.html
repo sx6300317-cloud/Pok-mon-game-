@@ -507,12 +507,15 @@ function shoot(){if(D||G.cool>0||G.rl>0&&segName!='draw')return;if(seg&&segName=
   if(G.ammo<=0){sfx.empty();reload();return}
   G.ammo--;G.cool=W.cd;sfx.shot();playSeg('fire',cw.fsp);kick=W.auto?.7:1;shake=W.auto?.35:.6;const fh=cw.flash;fh.visible=true;setTimeout(()=>fh.visible=false,45);hud();
   const rc=new THREE.Raycaster(),sp=(keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD)?.012+W.spread:W.spread;rc.setFromCamera({x:rnd(-sp,sp),y:rnd(-sp,sp)},cam);
-  const RHB=[];remotes.forEach(r=>{if(r.al)RHB.push(...r.hb)});
+  const RHB=[];if(!(VR&&AR))remotes.forEach(r=>{if(r.al)RHB.push(...r.hb)});
   const hs=rc.intersectObjects(enemies,true),rh=RHB.length?rc.intersectObjects(RHB,false):[],ws=VR&&AR?[]:rc.intersectObjects(world,false);
   const wd=ws.length?ws[0].distance:60;
   const cand=[...hs.map(h=>({h,k:'e',d:h.distance})),...rh.map(h=>({h,k:'r',d:h.distance}))].sort((a,b)=>a.d-b.d);
-  let end;
-  if(cand.length&&cand[0].d<wd){
+  let end;const ch=VR&&AR?camHit():null;
+  if(ch){const dm=Math.max(1,Math.round(W.dmg*ch.zm*rnd(.92,1.08)));end=rc.ray.origin.clone().addScaledVector(rc.ray.direction,20);
+    dnum(end,dm,ch.part=='h'?'h':ch.zm<1?'l':'b',ch.zm);burst(end,0xffe08a,5);sfx.hit();hitMark();
+    nTo(ch.t.key,{k:'hit',to:ch.t.key,dmg:dm,part:ch.part,by:NET.key});if(ch.part=='h')banner('HEADSHOT')}
+  else if(cand.length&&cand[0].d<wd){
     const c=cand[0],h=c.h,ud=h.object.userData,part=ud.zk||(ud.head?'h':'b'),zm=ud.zm||(ud.head?2:1);
     const dm=Math.max(1,Math.round(W.dmg*zm*rnd(.92,1.08)));end=h.point;
     dnum(end,dm,part=='h'?'h':zm<1?'l':'b',zm);burst(end,0xffe08a,5);sfx.hit();hitMark();
@@ -586,6 +589,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  if(playing&&$('pause').classList.contains('hide'))update(dt);
  if(ONLINE&&!playing&&diedRound&&!$('lobby').classList.contains('hide'))spectate();
  if(ONLINE)netTick(dt);
+ if(VR&&AR&&ONLINE)camTick(dt);else camClear();
  if(ONLINE)rosterTick(dt);
  if(ONLINE&&!playing&&!$('lobby').classList.contains('hide')&&!diedRound){R.clear();return}
  if(VR&&cw&&playing&&!D)cw.wrap.visible=true;R.clear();R.render(scene,cam);if(cw&&playing){R.clearDepth();R.render(vScene,vCam)}}
@@ -625,6 +629,58 @@ try{const sv=(localStorage.getItem('su-acct')||'').trim();if(sv){$('nm').value=s
 $('mn').onclick=()=>{VR=false;stopCam();$('ms').classList.add('hide');$('menu').classList.remove('hide')};
 $('mv').onclick=async()=>{VR=true;await startVR();$('ms').classList.add('hide');$('menu').classList.remove('hide')};
 
+/* ---------- camera mode: real players found by their colour pattern ---------- */
+const PALC=['#ff2b2b','#2bff6e','#2b7bff','#ffe32b','#ff2bf0','#2bfff6'],PALH=[0,120,220,55,300,180];
+const DCW=160,DCH=120,dcv=document.createElement('canvas');dcv.width=DCW;dcv.height=DCH;const dctx=dcv.getContext('2d',{willReadFrequently:true});
+let camList=[],camTimer=0,camOn=false,camPat=null,camTagBox=null;const camTags=new Map();
+function palKeys(){const s=new Set();if(NET.role==='host')s.add('h');else if(NET.key)s.add(String(NET.key));remotes.forEach((r,k)=>s.add(k));return [...s].sort()}
+function palIdx(key){const i=palKeys().indexOf(String(key));return i<0?-1:i%PALC.length}
+function hueOf(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(d<1)return{h:0,s:0,v:mx/255};let h;if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;return{h,s:d/mx,v:mx/255}}
+function camDetect(){
+ const v=$('cam');if(!v.videoWidth||!v.videoHeight)return [];
+ dctx.drawImage(v,0,0,DCW,DCH);const im=dctx.getImageData(0,0,DCW,DCH).data;
+ const keys=palKeys(),me=keys.indexOf(String(NET.key));
+ const B=keys.map(()=>({n:0,x0:DCW,x1:-1,y0:DCH,y1:-1}));
+ for(let p=0,i=0;p<DCW*DCH;p++,i+=4){
+  const c=hueOf(im[i],im[i+1],im[i+2]);if(c.s<.55||c.v<.35)continue;
+  for(let k=0;k<keys.length;k++){if(k===me)continue;let dh=Math.abs(c.h-PALH[k%PALC.length]);if(dh>180)dh=360-dh;
+   if(dh<=14){const b=B[k],x=p%DCW,y=(p/DCW)|0;b.n++;if(x<b.x0)b.x0=x;if(x>b.x1)b.x1=x;if(y<b.y0)b.y0=y;if(y>b.y1)b.y1=y;break}}
+ }
+ const vw=v.videoWidth,vh=v.videoHeight,sc=Math.max(innerWidth/vw,innerHeight/vh),ox=(innerWidth-vw*sc)/2,oy=(innerHeight-vh*sc)/2,ks=vw/DCW*sc,kh=vh/DCH*sc;
+ const out=[];
+ B.forEach((b,k)=>{if(b.n<20)return;
+  const X0=ox+b.x0*ks,X1=ox+(b.x1+1)*ks,Y0=oy+b.y0*kh,Y1=oy+(b.y1+1)*kh;
+  const m=Math.max(X1-X0,Y1-Y0,24),cx=(X0+X1)/2,cy=(Y0+Y1)/2;
+  const top=cy-2.2*m,bot=cy+5.5*m;
+  out.push({key:keys[k],mk:k%PALC.length,cx,cy,x0:cx-1.5*m,x1:cx+1.5*m,y0:top,y1:bot,hh:bot-top});
+ });
+ return out;
+}
+function camHit(){const ax=innerWidth/2,ay=innerHeight/2;
+ for(const t of camList){if(ax>=t.x0&&ax<=t.x1&&ay>=t.y0&&ay<=t.y1){const rel=(ay-t.y0)/t.hh;return rel<.2?{t,part:'h',zm:2}:rel<.62?{t,part:'b',zm:1}:{t,part:'l',zm:.6}}}
+ return null}
+function camClear(){if(!camOn)return;camOn=false;camList=[];camTags.forEach(e=>e.el.style.display='none');if(camPat)camPat.style.display='none'}
+function camTick(dt){
+ camOn=true;camTimer-=dt;if(camTimer>0)return;camTimer=.12;
+ if(!camPat){camPat=document.createElement('div');camPat.style.cssText='position:fixed;top:12px;right:12px;width:74px;height:74px;border:3px solid #000;border-radius:8px;box-shadow:0 0 0 2px #fff;z-index:9;pointer-events:none';document.body.appendChild(camPat)}
+ if(!camTagBox){camTagBox=document.createElement('div');camTagBox.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8';document.body.appendChild(camTagBox)}
+ const me=palIdx(NET.key);
+ camPat.style.display=me>=0?'block':'none';if(me>=0)camPat.style.background=PALC[me];
+ camList=camDetect().filter(t=>{const r=remotes.get(t.key);return !r||r.al});
+ const now=performance.now();
+ camList.forEach(t=>{const r=remotes.get(t.key);
+  let e=camTags.get(t.key);
+  if(!e){const el=document.createElement('div');el.style.cssText='position:absolute;transform:translate(-50%,-100%);text-align:center;font:bold 13px sans-serif;text-shadow:0 1px 3px #000;white-space:nowrap';
+   el.innerHTML='<div class="cn"></div><div style="width:70px;height:6px;background:#400;border:1px solid #000;margin:2px auto 0"><div class="ch" style="height:100%;background:#3f3;width:100%"></div></div>';camTagBox.appendChild(el);e={el};camTags.set(t.key,e)}
+  e.seen=now;
+  const name=(r&&r.name)||((NET.roster||[]).find(x=>x.key===t.key)||{}).name||'Player';
+  const hp=r&&r.hp!==undefined?r.hp:MAXHP;
+  const cn=e.el.querySelector('.cn');cn.textContent=name;cn.style.color=PALC[t.mk];
+  e.el.querySelector('.ch').style.width=Math.max(0,Math.min(100,hp/MAXHP*100))+'%';
+  e.el.style.left=t.cx+'px';e.el.style.top=(t.y0-6)+'px';e.el.style.display='block';
+ });
+ camTags.forEach(e=>{if(now-(e.seen||0)>400)e.el.style.display='none'});
+}
 /* ---------- online: same relay server as Street Strike (the host routes every message) ---------- */
 let ONLINE=false,netT=0;
 const NET={sock:null,role:null,joined:false,peers:new Map(),sess:0,key:'me',code:0,roster:null,rosterAt:0,ok:new Set(),readyS:new Set(),going:false},remotes=new Map();
@@ -658,7 +714,7 @@ function upRemote(key,d){
   let r=remotes.get(key);
   if(!r){const f=makeFighter(TYPES.n,String(d.n||'Player').slice(0,14));f.hb.forEach(m=>m.userData.rk=key);scene.add(f.g);r={key,g:f.g,hb:f.hb,tag:f.tag,name:'Player'};remotes.set(key,r)}
   r.name=String(d.n||'Player').slice(0,14);
-  r.g.position.set(d.x||0,d.y||0,d.z||0);r.g.rotation.y=(d.yaw||0)+Math.PI;r.al=d.st==='play';r.st=d.st;r.kl=+d.kl||0;r.g.visible=r.al;r.g.updateMatrixWorld(true);
+  r.g.position.set(d.x||0,d.y||0,d.z||0);r.g.rotation.y=(d.yaw||0)+Math.PI;r.al=d.st==='play';r.st=d.st;r.kl=+d.kl||0;r.g.visible=r.al&&!(VR&&AR);if(d.hp!==undefined)r.hp=+d.hp;r.g.updateMatrixWorld(true);
 }
 function dropRemote(k){const r=remotes.get(k);if(r){scene.remove(r.g);remotes.delete(k)}}
 function dropAll(){for(const k of [...remotes.keys()])dropRemote(k)}
@@ -667,7 +723,7 @@ function takeHit(dm,by){if(!playing||P.dead)return;P.hp-=dm;lastKiller=by?((remo
   if(P.hp<=0){die();if(by&&by!==NET.key)nTo(by,{k:'kill',to:by})}}
 function netTick(dt){if(!ONLINE||!NET.sock)return;netT-=dt;if(netT>0)return;netT=.1;
   const st=playing?'play':(diedRound?'dead':'lobby');
-  nAll({k:'s',n:($('nm').value.trim()||'Player').slice(0,14),x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),yaw:+P.yaw.toFixed(3),st,kl:G?Math.round(G.score/100):0})}
+  nAll({k:'s',n:($('nm').value.trim()||'Player').slice(0,14),x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),yaw:+P.yaw.toFixed(3),st,hp:Math.round(P.hp),kl:G?Math.round(G.score/100):0})}
 function nConnect(role){
   let a=($('srv').value||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/[\/?#].*$/,'');
   if(!a&&/^https?:/.test(location.protocol))a=location.host;
