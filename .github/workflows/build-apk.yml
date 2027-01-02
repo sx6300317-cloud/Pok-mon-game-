@@ -38,16 +38,28 @@ jobs:
             grep -c "const NET_HOST='$H';" app/src/main/assets/index.html
           fi
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon -PvCode=${{ github.run_number }}
+      # শুটিং গেম APK-এর জন্য আলাদা অ্যাসেট (শুধু Pistol Arena)
+      - name: Make shooting-only assets
+        run: bash scripts/make-shooter-assets.sh
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk sobuj-praani-build${{ github.run_number }}.apk
+      - name: Build all-games APK
+        run: gradle clean assembleDebug --no-daemon -PvCode=${{ github.run_number }}
+
+      - name: Rename all-games APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "all-games-build${{ github.run_number }}.apk"
+
+      - name: Build shooting-game APK
+        run: gradle clean assembleDebug --no-daemon -PvCode=${{ github.run_number }} -Pshooter=true -PshooterAssets=shooter-assets
+
+      - name: Rename shooting-game APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "shooting-game-build${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sobuj-praani-apk
-          path: sobuj-praani-build${{ github.run_number }}.apk
+          name: apks
+          path: |
+            all-games-build${{ github.run_number }}.apk
+            shooting-game-build${{ github.run_number }}.apk
           if-no-files-found: error
 
       # সরাসরি ডাউনলোডের জন্য Releases-এ APK রাখা হয়
@@ -57,5 +69,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: APK build ${{ github.run_number }}
           body: সরাসরি ডাউনলোড করে ইনস্টল করুন।
-          files: sobuj-praani-build${{ github.run_number }}.apk
+          files: |
+            all-games-build${{ github.run_number }}.apk
+            shooting-game-build${{ github.run_number }}.apk
           make_latest: true

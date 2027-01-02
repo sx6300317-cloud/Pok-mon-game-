@@ -3,17 +3,28 @@ plugins {
 }
 
 def appVersionCode = Integer.parseInt((project.findProperty('vCode') ?: '1').toString())
+// -Pshooter=true হলে শুটিং গেম APK (আলাদা নাম, আলাদা অ্যাপ আইডি, শুধু Pistol Arena)
+def shooter = project.findProperty('shooter') == 'true'
 
 android {
     namespace 'com.sifat.sobujpraani'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.sifat.sobujpraani'
+        applicationId shooter ? 'com.sifat.sobujpraani.shooter' : 'com.sifat.sobujpraani'
         minSdk 24
         targetSdk 34
         versionCode = appVersionCode
         versionName '1.0'
+        resValue 'string', 'app_name', shooter ? 'শুটিং গেম' : 'অল গেম'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = shooter
+                ? [rootProject.file(project.findProperty('shooterAssets') ?: 'shooter-assets').absolutePath]
+                : ['src/main/assets']
+        }
     }
 
     buildTypes {
